@@ -5107,12 +5107,38 @@ function filePreview() {
     <dt>Transfer</dt><dd>${esc(f.via)}${f.encoding ? ', ' + esc(f.encoding) + ' decoded' : ''}</dd>${f.url ? `<dt>Source</dt><dd class="mono" style="word-break:break-all">${esc(f.url)}</dd>` : ''}${f.email ? `<dt>Email</dt><dd>${esc(f.email)}</dd>` : ''}
     <dt>From → to</dt><dd class="mono">${esc(o.src)} → ${esc(o.dst)}</dd><dt>Seen</dt><dd>${f.occ.length > 1 ? f.occ.length + ' times, first ' : ''}+${fmtRel(o.t - S.cap.t0, S.cap.dur)} (${clock(o.t).slice(0, 8)})</dd>
     <dt>MD5</dt><dd class="mono hash">${f.md5}</dd><dt>SHA-256</dt><dd class="mono hash">${f.sha256}</dd></dl>
-    <div class="acts">${canSave() ? `<button class="btn sm primary" id="fsave">${f.kind === 'exe' || f.kind === 'script' || !DIRECT_EXT.test((f.name.match(/\.(\w+)$/) || [])[1] || '') ? 'Save as .zip' : 'Save file'}</button>` : ''}<button class="btn sm" id="fcopy">Copy SHA-256</button><a class="btn sm" href="https://www.virustotal.com/gui/file/${f.sha256}" target="_blank" rel="noopener">Look up hash on VirusTotal ${SVGI(IC.ext, 12)}</a>${o.stream !== undefined ? `<button class="btn sm ghost" id="ffollow">Follow stream</button><button class="btn sm ghost" id="fpk">Show packets</button>` : ''}</div>
+    <div class="acts">${canSave() ? `<button class="btn sm primary" id="fsave">${f.kind === 'exe' || f.kind === 'script' || !DIRECT_EXT.test((f.name.match(/\.(\w+)$/) || [])[1] || '') ? 'Save as .zip' : 'Save file'}</button>` : ''}<button class="btn sm" id="fcopy">Copy SHA-256</button><a class="btn sm" href="https://www.virustotal.com/gui/file/${f.sha256}" target="_blank" rel="noopener">Look up hash on VirusTotal ${SVGI(IC.ext, 12)}</a><button class="btn sm" id="fvt">Upload to VirusTotal</button>${o.stream !== undefined ? `<button class="btn sm ghost" id="ffollow">Follow stream</button><button class="btn sm ghost" id="fpk">Show packets</button>` : ''}</div>
     ${!canSave() ? '<p class="hint" style="margin:10px 0 0">Saving files is not available in this view.</p>' : ''}</div>`;
   if ($('#fsave')) $('#fsave').onclick = () => saveFileArt(f);
+  $('#fvt').onclick = () => vtUploadDialog(f);
   $('#fcopy').onclick = () => navigator.clipboard.writeText(f.sha256).then(() => toast('SHA-256 copied'), () => toast('Clipboard unavailable'));
   if ($('#ffollow')) { $('#ffollow').onclick = () => followStream(o.stream); $('#fpk').onclick = () => { setExpr('stream:' + o.stream); go('packets'); }; }
   if ($('#fdet')) $('#fdet').onclick = () => { S.tsel = f.det.id; S.dirty.threats = 1; go('threats'); };
+}
+// Capsight never sends anything anywhere itself. VirusTotal's API cannot be called from a web page,
+// so the upload is two clicks: Capsight saves the file and opens VirusTotal's upload page, and the
+// analyst drops it there. The dialog says first what uploading means, and offers the hash check.
+const VT_UPLOAD = 'https://www.virustotal.com/gui/home/upload';
+function vtUploadDialog(f) {
+  const zipped = !(DIRECT_EXT.test((f.name.match(/\.(\w+)$/) || [])[1] || '') && f.kind !== 'exe' && f.kind !== 'script');
+  const private_ = ['doc', 'text', 'data', 'html', 'image', 'media', 'archive'].includes(f.kind);
+  $('#mtitle').textContent = 'Upload ' + f.name + ' to VirusTotal';
+  $('#mbody').innerHTML = `<div class="help vt">
+    <p><b>Check the hash first.</b> If VirusTotal already has this file you get the full report without uploading anything.</p>
+    <p style="margin-top:10px"><a class="btn" href="https://www.virustotal.com/gui/file/${f.sha256}" target="_blank" rel="noopener">Look up SHA-256 on VirusTotal ${SVGI(IC.ext, 12)}</a></p>
+    <div class="pwarn" style="margin-top:18px">${SVGI(SEV_ICON.high, 18)}<div><b>An upload is public.</b> VirusTotal shares every uploaded file with its security partners and its paying users, and it cannot be deleted afterwards. ${private_ ? 'This file looks like a document or data that could hold private or company information: only upload it if you are sure it does not.' : 'Malware samples are fine to share; documents and data that could hold private or company information are not.'}</div></div>
+    ${canSave() ? `<p style="margin-top:6px"><b>To upload,</b> Capsight saves the file${zipped ? ' as a .zip, so it cannot be opened by accident (VirusTotal scans the file inside)' : ''} and opens VirusTotal's upload page in a new tab. Drop the saved file onto that page.</p>
+    <p style="margin-top:14px"><button class="btn primary" id="vtgo">Save file and open VirusTotal</button></p>` : `<p style="margin-top:6px">Saving files is blocked in this view, so the file cannot be handed to VirusTotal from here. Open Capsight on its own site to upload it.</p>`}
+    <p class="hint" style="margin-top:12px">Capsight itself never uploads anything: the file goes to VirusTotal only if you drop it there.</p></div>`;
+  $('#modal').classList.add('on');
+  if ($('#vtgo')) $('#vtgo').onclick = () => {
+    const w = window.open(VT_UPLOAD, '_blank');   // open first, while the click still counts, so no popup blocker steps in
+    if (w) w.opener = null;
+    saveFileArt(f);
+    $('#vtgo').textContent = 'Saved. Drop it on the VirusTotal page';
+    $('#vtgo').disabled = true;
+    if (!w) toast('Open ' + VT_UPLOAD + ' and drop the saved file there');
+  };
 }
 function hexPreview(d, n) {
   let s = ''; const lim = Math.min(d.length, n);

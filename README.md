@@ -118,7 +118,7 @@ A virtualized packet list that stays responsive on large captures, a Wireshark-s
 
 Everything worth keeping from the capture, in four parts.
 
-**Files.** Reassembled from HTTP (including chunked and gzip-encoded bodies, form and multipart uploads), FTP data channels, SMTP attachments and raw TCP transfers. Each file shows its real type from its contents, its size, where it came from, MD5 and SHA-256 hashes and a VirusTotal lookup link. Executables and scripts are flagged, and an executable pretending to be an image or document is flagged critical. Images open in a gallery. Executables are never rendered and are saved inside a .zip so they cannot be opened by accident.
+**Files.** Reassembled from HTTP (including chunked and gzip-encoded bodies, form and multipart uploads), FTP data channels, SMTP attachments and raw TCP transfers. Each file shows its real type from its contents, its size, where it came from, MD5 and SHA-256 hashes, a VirusTotal lookup link and an **Upload to VirusTotal** button (it saves the file and opens VirusTotal's upload page; see Privacy). Executables and scripts are flagged, and an executable pretending to be an image or document is flagged critical. Images open in a gallery. Executables are never rendered and are saved inside a .zip so they cannot be opened by accident.
 
 **Download all artifacts (.zip)**, at the top of the tab, saves everything in one archive: every recovered file sorted into `files/executables`, `files/images`, `files/documents`, `files/archives` and so on, plus `manifest.csv` (type, size, MD5, SHA-256, origin and flags per file), `credentials.csv`, `detections.csv` and `indicators.txt`.
 
@@ -311,7 +311,7 @@ Regenerate it with `npm run sample` (needs Python with scapy and Pillow). The ou
 
 ## Privacy
 
-Capsight makes no network requests, except that while the **Capture** page is open it talks to the Capsight Capture helper at `127.0.0.1:47115` on your own computer. Captures you record are saved in your browser's own storage (IndexedDB) on this computer, never uploaded. The fonts and the sample are embedded in the HTML file, and captures are decoded with JavaScript in the page. Nothing you open is uploaded or stored. The only links that leave the page are the MITRE ATT&amp;CK technique links, the VirusTotal hash lookups and the link to this repository; they open in a new tab only when you click them, and the first two send only the technique ID or hash.
+Capsight makes no network requests, except that while the **Capture** page is open it talks to the Capsight Capture helper at `127.0.0.1:47115` on your own computer. Captures you record are saved in your browser's own storage (IndexedDB) on this computer, never uploaded. The fonts and the sample are embedded in the HTML file, and captures are decoded with JavaScript in the page. Nothing you open is uploaded or stored. The only links that leave the page are the MITRE ATT&amp;CK technique links, the VirusTotal hash lookups and upload page, and the link to this repository; they open in a new tab only when you click them, and the first two send only the technique ID or hash. **Upload to VirusTotal** in Artifacts does not upload anything itself: it saves the file and opens VirusTotal's upload page, and the file reaches VirusTotal only if you drop it there. Files uploaded to VirusTotal are shared with its partners and cannot be deleted, so the dialog warns before you do.
 
 ## Development
 

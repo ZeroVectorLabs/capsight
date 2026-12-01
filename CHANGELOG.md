@@ -2,6 +2,10 @@
 
 Notable changes to Capsight, newest first.
 
+## 4.3.0 (2026-12-01)
+
+- **Upload to VirusTotal** in Artifacts. Select a file and press the button: the dialog offers a hash lookup first (no upload needed if VirusTotal already knows the file), warns that uploads are public and permanent (more strongly for documents, data and images), then saves the file and opens VirusTotal's upload page in a new tab so you can drop it there. Executables and scripts are saved inside a .zip, which VirusTotal unpacks and scans. Capsight still sends nothing itself: VirusTotal's API needs a private key and does not accept requests from web pages.
+
 ## 4.2.0 (2026-12-01)
 
 Three captures that came back with no detections at all now do:
