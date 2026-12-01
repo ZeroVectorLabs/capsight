@@ -2190,13 +2190,174 @@ function detectThreats(cap) {
     summary: o.src + ' requested Kerberos service tickets for ' + o.spns.size + ' service accounts' + (o.rc4 ? ', asking for weak RC4 encryption' : '') + '. The tickets can be cracked offline to recover the accounts\' passwords.',
     details: [['Service principal names', [...o.spns].join('\n')], ['RC4 requested', o.rc4 ? o.rc4 + ' of ' + o.ev.length + ' requests' : 'No']], ev: o.ev });
 
-  // ---------- 18. Is the attacker an AI agent? ----------
+  // ---------- 18. Worms: exploit signatures and self-propagation ----------
+  detectWorms(cap, D, add);
+
+  // ---------- 19. Is the attacker an AI agent? ----------
   aiAssess(cap, D, add);
   D.sort((a, b) => a.t0 - b.t0 || SEV_RANK[b.sev] - SEV_RANK[a.sev]);
   D.forEach((d, i) => { d.id = i; d.evSet = null; });
   return D;
 }
 
+
+/* ===================== Worms ===================== */
+// A worm is an exploit that copies itself: a host is broken into, then it attacks others the same way.
+// Each family below is recognised by the exploit it uses on the wire. The spreading verdict needs the
+// chain itself: a host that was exploited and then exploits or sweeps other hosts with the same weapon,
+// or one host exploiting several. Signatures follow the public Snort/Suricata and Zeek rules for each family.
+const WORM_FAMILY = {
+  eternalblue: { fam: 'EternalBlue (MS17-010)', eg: 'WannaCry, NotPetya', port: 445 },
+  doublepulsar: { fam: 'EternalBlue (MS17-010)', eg: 'WannaCry, NotPetya', port: 445 },
+  ms08067: { fam: 'MS08-067', eg: 'Conficker', port: 445 },
+  dcomrpc: { fam: 'MS03-026 DCOM RPC', eg: 'Blaster, Welchia', port: 135 },
+  slammer: { fam: 'SQL Slammer (MS02-039)', eg: 'Slammer / Sapphire', port: 1434, udp: true },
+  codered: { fam: 'Code Red (IIS .ida overflow)', eg: 'Code Red, Code Red II', port: 80 },
+  nimda: { fam: 'Nimda (IIS directory traversal)', eg: 'Nimda', port: 80 },
+  iotbot: { fam: 'Mirai-style Telnet worm', eg: 'Mirai and its variants', port: 23 },
+};
+const SYSACTIVATOR = [0xb8, 0x4a, 0x9f, 0x4d, 0x1c, 0x7d, 0xcf, 0x11, 0x86, 0x1e, 0x00, 0x20, 0xaf, 0x6e, 0x7c, 0x57];
+const U16_TRAVERSAL = [0x5c, 0, 0x2e, 0, 0x2e, 0, 0x5c, 0, 0x2e, 0, 0x2e, 0, 0x5c, 0];
+const WORM_TYPES = new Set(['eternalblue', 'doublepulsar', 'ms08067', 'dcomrpc', 'slammer', 'codered', 'nimda', 'iotbot', 'miraiscan']);
+function smbExploit(b) { return b.sec >= 5 || b.tsec >= 5 || (b.ntBig > 0 && b.sec + b.tsec >= 1); }
+function ipNum(ip) { const p = ip.split('.'); return p.length === 4 ? ((+p[0] * 256 + +p[1]) * 256 + +p[2]) * 256 + +p[3] : -1; }
+
+function detectWorms(cap, D, add) {
+  const pk = cap.pk, u8 = cap.u8;
+  const le16 = p => u8[p] | (u8[p + 1] << 8), le32 = p => (u8[p] | (u8[p + 1] << 8) | (u8[p + 2] << 16) | (u8[p + 3] << 24)) >>> 0;
+  const has = (o, n, seq) => { const e = o + Math.min(n, 4096) - seq.length; for (let i = o; i <= e; i++) { let j = 0; while (j < seq.length && u8[i + j] === seq[j]) j++; if (j === seq.length) return true; } return false; };
+  const get = (m, k, init) => { let o = m.get(k); if (!o) { o = init(); m.set(k, o); } return o; };
+  const pair = () => ({ ev: [], n: 0 });
+  const smb = new Map(), ms08 = new Map(), dcomBind = new Set(), dcom = new Map(), slam = new Map(), web = new Map(), iot = new Map(), mirai = new Map(), tftp = [];
+  for (const r of pk) {
+    const s = r.s, o = r.off + (s.plo || 0), n = s.pll || 0;
+    if (s.l4 === 'TCP' && (s.fl & 2) && !(s.fl & 16) && (s.dp === 23 || s.dp === 2323) && s.seq === ipNum(s.dst)) { const m = get(mirai, s.src, () => ({ dsts: new Set(), ev: [] })); m.dsts.add(s.dst); m.ev.push(r.i); }
+    if (!n) continue;
+    if (s.l4 === 'TCP' && (s.dp === 445 || s.sp === 445 || s.dp === 139 || s.sp === 139)) {
+      // a segment can carry several SMB messages, or start part-way through one
+      for (let h = o + 4, e = o + Math.min(n, 8192) - 32, seen = 0; h <= e && seen < 16; h++) {
+        if (u8[h] !== 0xff || u8[h + 1] !== 0x53 || u8[h + 2] !== 0x4d || u8[h + 3] !== 0x42 || u8[h - 4] !== 0) continue;
+        seen++;
+        const cmd = u8[h + 4], st = le32(h + 5), resp = !!(u8[h + 9] & 0x80), mid = le16(h + 30);
+        const att = resp ? s.dst : s.src, vic = resp ? s.src : s.dst;
+        const b = get(smb, att + '→' + vic, () => ({ att, vic, sec: 0, tsec: 0, ntBig: 0, cmds: 0, implant: 0, exec: 0, refused: 0, ev: [], dpEv: [] }));
+        if (!resp && cmd === 0x33) { b.sec++; b.ev.push(r.i); }
+        else if (!resp && cmd === 0x26) { b.tsec++; b.ev.push(r.i); }
+        else if (!resp && cmd === 0xa0 && h + 44 <= o + n && Math.max(le32(h + 36), le32(h + 40)) >= 0x10000) { b.ntBig++; b.ev.push(r.i); }
+        else if (cmd === 0x32 && !resp && u8[h + 32] === 15 && le16(h + 33 + 28) === 0x000e) { b.cmds++; b.dpEv.push(r.i); }
+        else if (cmd === 0x32 && resp && st === 0xc0000002 && (mid === 81 || mid === 82)) { b.implant++; if (mid === 82) b.exec++; b.dpEv.push(r.i); }
+        else if (cmd === 0x32 && resp && mid === 65 && st !== 0xc0000002) b.refused++;
+      }
+      if ((s.dp === 445 || s.dp === 139) && has(o, n, U16_TRAVERSAL)) { const m = get(ms08, s.src + '→' + s.dst, () => ({ att: s.src, vic: s.dst, ev: [] })); m.ev.push(r.i); }
+    }
+    if (s.l4 === 'TCP' && s.dp === 135 && n >= 24 && u8[o] === 5) {
+      const k = s.src + '→' + s.dst;
+      if (u8[o + 2] === 11 && has(o, n, SYSACTIVATOR)) dcomBind.add(k);
+      else if (u8[o + 2] === 0 && le16(o + 8) >= 1000 && dcomBind.has(k)) { const m = get(dcom, k, () => ({ att: s.src, vic: s.dst, ev: [] })); m.ev.push(r.i); }
+    }
+    if (s.l4 === 'UDP' && s.dp === 1434 && n >= 300 && u8[o] === 4) { const m = get(slam, s.src, () => ({ dsts: new Map(), ev: [] })); if (!m.dsts.has(s.dst)) m.dsts.set(s.dst, r.t); m.ev.push(r.i); }
+    if (s.l4 === 'UDP' && s.dp === 69 && u8[o] === 0 && u8[o + 1] === 1) {
+      const name = latin(u8, o + 2, o + Math.min(n, 200)).split('\0')[0];
+      if (/\.(exe|dll|scr|com|bin|elf|sh)$/i.test(name) || /^(msblast|penis32|teekids|dllhost|svchost)\b/i.test(name)) tftp.push({ src: s.src, dst: s.dst, name, i: r.i });
+    }
+    if (s.http && !s.http.resp && s.http.uri) {
+      const u = s.http.uri;
+      const fam = /^\/default\.ida\?[NX]{40,}/i.test(u) || /%u9090%u6858/i.test(u) ? 'codered' : /\/(scripts|msadc|_vti_bin|_mem_bin|c|d)\/.*(root|cmd)\.exe\?\/c\+/i.test(u) || /\.\.(%25|%c0%af|%c1%1c|%255c)[^?]*(cmd|root)\.exe/i.test(u) ? 'nimda' : '';
+      if (fam) { const m = get(web, fam + '|' + s.src, () => ({ fam, src: s.src, dsts: new Map(), ev: [], uri: u })); if (!m.dsts.has(s.dst)) m.dsts.set(s.dst, r.t); m.ev.push(r.i); }
+    }
+    if (s.l4 === 'TCP' && (s.dp === 23 || s.dp === 2323) && n >= 8) {
+      const txt = latin(u8, o, o + Math.min(n, 600));
+      const tag = txt.match(/\/bin\/busybox\s+([A-Z]{4,})\b/), dl = txt.match(/busybox\s+(wget|tftp)\b[^\r\n]*/), run = txt.match(/\.\/\w+\s+\w*\.?(arm\d?|mips|mpsl|x86|ppc|m68k|sh4|spc|arc)\b/);
+      if (tag || dl || run) { const m = get(iot, s.src + '→' + s.dst, () => ({ att: s.src, vic: s.dst, tags: new Set(), cmds: [], ev: [] })); if (tag) m.tags.add(tag[1]); m.cmds.push((dl || run || tag)[0].trim().slice(0, 160)); m.ev.push(r.i); }
+    }
+  }
+
+  const edges = [];   // one per exploited host: who, by whom, when, with what
+  const stageFor = (a, v) => isPrivate(v) && !isPrivate(a) ? 'access' : 'lateral';
+  const techFor = (a, v) => isPrivate(v) && !isPrivate(a) ? ['T1190', 'Exploit Public-Facing Application'] : ['T1210', 'Exploitation of Remote Services'];
+  const edge = (type, att, vic, t, ev) => edges.push({ type, att, vic, t, ev });
+
+  for (const b of smb.values()) {
+    const exploit = smbExploit(b);
+    const [tech, techName] = techFor(b.att, b.vic);
+    const romance = b.tsec > b.sec, xname = romance ? 'EternalRomance' : 'EternalBlue';
+    if (exploit) {
+      const res = b.implant ? 'The DoublePulsar backdoor answered afterwards, so the exploit worked.' : b.refused ? 'The target refused the backdoor check, so it is probably patched.' : 'No backdoor reply was seen.';
+      add({ type: 'eternalblue', infects: b.implant > 0, title: xname + ' (MS17-010) exploit against ' + b.vic + (b.implant ? ' (succeeded)' : ''), sev: b.implant ? 'critical' : 'high', stage: stageFor(b.att, b.vic), tech, techName, src: b.att, dst: b.vic, dport: 445, count: b.sec + b.tsec,
+        summary: b.att + ' sent the SMBv1 exploit pattern ' + xname + ' uses (' + (b.ntBig ? 'an oversized NT Transact request and ' : '') + (romance ? b.tsec + ' Transaction Secondary' : b.sec + ' Trans2 Secondary') + ' requests) to ' + b.vic + '. ' + res + ' WannaCry and NotPetya spread with the MS17-010 exploits.',
+        details: [['Exploit', romance ? 'MS17-010, CVE-2017-0145 (EternalRomance)' : 'MS17-010, CVE-2017-0144 (EternalBlue)'], ['Trans2 Secondary requests', b.sec], ['Transaction Secondary requests', b.tsec], ['Oversized NT Transact', b.ntBig ? 'Yes' : 'No'], ['Backdoor reply', b.implant ? 'Yes, ' + b.implant + ' DoublePulsar replies' : b.refused ? 'Refused (likely patched)' : 'None seen']], ev: b.ev.concat(b.dpEv).sort((x, y) => x - y) });
+    }
+    if (b.cmds || b.implant) {
+      const t0 = pk[(b.dpEv[0] ?? b.ev[0])].t;
+      add({ type: 'doublepulsar', infects: b.implant > 0, title: 'DoublePulsar backdoor ' + (b.exec ? 'used to load code on ' : b.implant ? 'present on ' : 'probed on ') + b.vic, sev: b.implant ? 'critical' : 'high', stage: 'c2', tech: 'T1071', techName: 'Application Layer Protocol (SMB backdoor)', src: b.att, dst: b.vic, dport: 445, count: b.cmds + b.implant,
+        summary: b.att + ' sent DoublePulsar commands (SMB Trans2 SESSION_SETUP) to ' + b.vic + '. ' + (b.exec ? 'The implant accepted ' + b.exec + ' payload chunks (replies with Multiplex ID 82): code was loaded into the target\'s kernel.' : b.implant ? 'The implant answered (reply with Multiplex ID 81): the host is backdoored.' : 'No implant answered.'),
+        details: [['Backdoor commands', b.cmds || '— (requests not in capture)'], ['Implant replies', b.implant], ['Payload chunks accepted', b.exec]], ev: b.dpEv });
+      if (b.implant) edge('eternalblue', b.att, b.vic, t0, b.dpEv);
+    }
+    if (exploit && !b.implant && !b.refused && b.sec + b.tsec >= 10) edge('eternalblue', b.att, b.vic, pk[b.ev[0]].t, b.ev);
+  }
+  // an EternalBlue run opens many SMB sessions; that is the exploit, not password guessing
+  for (let i = D.length - 1; i >= 0; i--) { const d = D[i], b = smb.get(d.src + '→' + d.dst); if (d.type === 'bruteforce' && d.dport === 445 && b && (smbExploit(b) || b.implant)) D.splice(i, 1); }
+
+  for (const m of ms08.values()) {
+    const [tech, techName] = techFor(m.att, m.vic);
+    add({ type: 'ms08067', infects: true, title: 'MS08-067 exploit (Conficker-style) against ' + m.vic, sev: 'critical', stage: stageFor(m.att, m.vic), tech, techName, src: m.att, dst: m.vic, dport: 445, count: m.ev.length,
+      summary: m.att + ' sent a path with "\\..\\..\\" through the Server service (srvsvc) of ' + m.vic + ', the NetPathCanonicalize overflow (MS08-067) that Conficker used to spread.', details: [['Exploit', 'MS08-067, CVE-2008-4250'], ['Packets', m.ev.length]], ev: m.ev });
+    edge('ms08067', m.att, m.vic, pk[m.ev[0]].t, m.ev);
+  }
+  for (const m of dcom.values()) {
+    const [tech, techName] = techFor(m.att, m.vic);
+    add({ type: 'dcomrpc', infects: true, title: 'DCOM RPC exploit (MS03-026, Blaster-style) against ' + m.vic, sev: 'critical', stage: stageFor(m.att, m.vic), tech, techName, src: m.att, dst: m.vic, dport: 135, count: m.ev.length,
+      summary: m.att + ' bound to the ISystemActivator interface on ' + m.vic + ':135 and sent an oversized activation request, the RPC overflow (MS03-026) that Blaster and Welchia used.', details: [['Exploit', 'MS03-026, CVE-2003-0352'], ['Packets', m.ev.length]], ev: m.ev });
+    edge('dcomrpc', m.att, m.vic, pk[m.ev[0]].t, m.ev);
+  }
+  for (const f of tftp) add({ type: 'tftpexe', title: 'Program pulled over TFTP: ' + f.name, sev: 'high', stage: 'c2', tech: 'T1105', techName: 'Ingress Tool Transfer', src: f.src, dst: f.dst, count: 1,
+    summary: f.src + ' asked ' + f.dst + ' for "' + f.name + '" over TFTP. Worms such as Blaster copy themselves to each new victim this way.', details: [['File', f.name], ['Server', f.dst]], ev: [f.i] });
+  for (const [src, m] of slam) {
+    const dsts = [...m.dsts.keys()], [tech, techName] = techFor(src, dsts[0]);
+    add({ type: 'slammer', infects: dsts.length === 1, title: 'SQL Slammer worm ' + (dsts.length > 1 ? 'spraying from ' + src : 'packet to ' + dsts[0]), sev: 'critical', stage: dsts.length > 1 ? 'lateral' : stageFor(src, dsts[0]), tech, techName, src, dst: dsts.length > 1 ? dsts.length + ' hosts' : dsts[0], dport: 1434, count: m.ev.length,
+      summary: src + ' sent the ' + (pk[m.ev[0]].s.pll) + '-byte SQL Slammer packet (UDP 1434, MS02-039) to ' + (dsts.length > 1 ? dsts.length + ' addresses' : dsts[0]) + '. Each packet is the whole worm.', details: [['Exploit', 'MS02-039, CVE-2002-0649'], ['Targets', dsts.length], ['Packets', m.ev.length]], ev: m.ev });
+    for (const [d, t] of m.dsts) edge('slammer', src, d, t, m.ev.filter(i => pk[i].s.dst === d).slice(0, 1));
+  }
+  for (const m of web.values()) {
+    const dsts = [...m.dsts.keys()], [tech, techName] = techFor(m.src, dsts[0]), nm = m.fam === 'codered' ? 'Code Red' : 'Nimda';
+    add({ type: m.fam, infects: dsts.length === 1, title: nm + ' worm ' + (dsts.length > 1 ? 'requests from ' + m.src + ' to ' + dsts.length + ' web servers' : 'request to ' + dsts[0]), sev: 'critical', stage: dsts.length > 1 ? 'lateral' : stageFor(m.src, dsts[0]), tech, techName, src: m.src, dst: dsts.length > 1 ? dsts.length + ' hosts' : dsts[0], dport: 80, count: m.ev.length,
+      summary: m.src + ' sent the ' + nm + ' exploit request ' + (m.fam === 'codered' ? '(GET /default.ida with a long run of N or X and %u-encoded shellcode, the IIS indexing overflow)' : '(a traversal to cmd.exe or root.exe on IIS)') + ' to ' + (dsts.length > 1 ? dsts.length + ' servers' : dsts[0]) + '.', details: [['Request', m.uri.length > 140 ? m.uri.slice(0, 140) + '…' : m.uri], ['Targets', dsts.length]], ev: m.ev });
+    for (const [d, t] of m.dsts) edge(m.fam, m.src, d, t, m.ev.filter(i => pk[i].s.dst === d).slice(0, 1));
+  }
+  for (const m of iot.values()) {
+    add({ type: 'iotbot', infects: true, title: 'IoT botnet infection over Telnet (Mirai-style) of ' + m.vic, sev: 'critical', stage: 'exec', tech: 'T1059.004', techName: 'Command and Scripting Interpreter: Unix Shell', src: m.att, dst: m.vic, dport: 23, count: m.ev.length,
+      summary: m.att + ' logged in to ' + m.vic + ' over Telnet and ran the commands a Mirai-style loader uses' + (m.tags.size ? ' (the "/bin/busybox ' + [...m.tags][0] + '" check)' : '') + ', then fetched and started the bot.', details: [['Commands', m.cmds.slice(0, 8).join('\n')], ['Busybox tag', [...m.tags].join(', ') || '—']], ev: m.ev });
+    edge('iotbot', m.att, m.vic, pk[m.ev[0]].t, m.ev);
+  }
+  for (const [src, m] of mirai) if (m.dsts.size >= 10) add({ type: 'miraiscan', title: 'Mirai-family Telnet scanning (' + m.dsts.size + ' targets)', sev: 'high', stage: isPrivate(src) ? 'lateral' : 'recon', tech: 'T1046', techName: 'Network Service Discovery', src, dst: m.dsts.size + ' hosts', count: m.ev.length,
+    summary: src + ' sent SYNs to Telnet (23/2323) on ' + m.dsts.size + ' addresses with the TCP sequence number set to the target\'s own IP address, the fingerprint of the Mirai scanner. The host is very likely a bot looking for its next victims.', details: [['Targets', m.dsts.size], ['Fingerprint', 'sequence number = destination IP']], ev: m.ev });
+
+  // ---------- the spreading verdict ----------
+  const byAtt = new Map(), firstIn = new Map();
+  for (const e of edges) { get(byAtt, e.att, () => []).push(e); const f = firstIn.get(e.vic); if (!f || e.t < f.t) firstIn.set(e.vic, e); }
+  for (const [src, m] of mirai) if (m.dsts.size >= 10) get(byAtt, src, () => []).push({ type: 'iotbot', att: src, vic: null, t: pk[m.ev[0]].t, ev: m.ev, scan: m.dsts.size });
+  const famOf = t => WORM_FAMILY[t] || WORM_FAMILY.eternalblue;
+  for (const [h, out] of byAtt) {
+    const firstOut = Math.min(...out.map(e => e.t)), cand = firstIn.get(h);
+    const inE = cand && cand.t <= firstOut ? cand : null;
+    const fam = famOf(inE ? inE.type : out[0].type);
+    const after = out.filter(e => !inE || e.t >= inE.t);
+    const vics = new Set(after.filter(e => e.vic).map(e => e.vic));
+    // how many hosts did it sweep on the worm's port after being hit?
+    const t0 = inE ? inE.t : -Infinity, swept = new Set(), sweepEv = [];
+    for (const r of pk) { const s = r.s; if (r.t < t0 || s.src !== h || s.dp !== fam.port) continue; if (fam.udp ? s.l4 === 'UDP' : s.l4 === 'TCP' && (s.fl & 2) && !(s.fl & 16)) { if (!swept.has(s.dst)) { swept.add(s.dst); sweepEv.push(r.i); } } }
+    const scan = Math.max(swept.size, ...after.map(e => e.scan || 0));
+    const spreading = inE ? (vics.size >= 1 || scan >= 5) : (vics.size >= 2 || (vics.size >= 1 && scan >= 10) || scan >= 10 && out.some(e => e.scan));
+    if (!spreading) continue;
+    const vlist = [...vics];
+    const tStart = Math.min(...after.map(e => e.t), sweepEv.length ? pk[sweepEv[0]].t : Infinity);
+    add({ type: 'worm', title: 'Worm spreading from ' + h + ' (' + fam.fam + ')', sev: 'critical', stage: 'lateral', tech: 'T1210', techName: 'Exploitation of Remote Services', src: h, dst: vlist.length ? (vlist.length > 1 ? vlist.length + ' hosts' : vlist[0]) : scan + ' hosts', targets: vlist, count: vlist.length || scan, worm: { fam: fam.fam, eg: fam.eg, from: inE ? inE.att : null, at: inE ? inE.t : null, vics: vlist, swept: scan }, t0: tStart,
+      summary: (inE ? h + ' was itself exploited by ' + inE.att + ' with ' + fam.fam + ', then turned on other hosts: ' : h + ' attacked other hosts with ' + fam.fam + ': ') + (vlist.length ? 'it exploited ' + vlist.slice(0, 5).join(', ') + (vlist.length > 5 ? ' and ' + (vlist.length - 5) + ' more' : '') : '') + (vlist.length && scan ? ' and ' : '') + (scan ? 'it probed ' + scan + ' addresses on port ' + fam.port : '') + '. A host that is broken into and then attacks others the same way is the mark of a self-propagating worm (' + fam.eg + ').',
+      details: [['Worm family', fam.fam + ' (e.g. ' + fam.eg + ')'], ['Infected by', inE ? inE.att + ' at ' + fmtDur(inE.t - pk[0].t) + ' into the capture' : 'Not in this capture (first infected host seen)'], ['Hosts it exploited', vlist.join(', ') || '—'], ['Hosts it probed on port ' + fam.port, scan || '—']],
+      ev: [...new Set([...(inE ? inE.ev.slice(0, 3) : []), ...after.flatMap(e => e.ev.slice(0, 3)), ...sweepEv.slice(0, 40)])].sort((a, b) => a - b) });
+  }
+}
 
 /* ===================== AI-driven attack assessment ===================== */
 // AI agent frameworks (ARTEX and its "siblings") leave a recognisable shape on the wire.
@@ -2435,6 +2596,8 @@ function buildAttackFlow(cap, D) {
     else if (id === 'LAN hosts') a.role = 'Internal network';
     else if (!mac && !isIp(id)) a.role = 'External domain';
     else if (!priv && asSrc.length) a.role = D.some(d => d.src === id && ((d.type === 'ai' && d.ai.sure) || d.type === 'aiframework')) ? 'AI-driven attacker' : 'Attacker';
+    else if (priv && asSrc.some(s => s.d.type === 'worm' || (WORM_TYPES.has(s.d.type) && !s.d.infects))) a.role = 'Worm-infected host';
+    else if (priv && asDst.some(s => s.d.infects)) a.role = 'Compromised host';
     else if (priv && asSrc.some(s => ['lateral', 'beacon', 'shell', 'exfil', 'dnstunnel', 'sweep', 'hscan'].includes(s.d.type)) || (asSrc.some(s => s.d.type === 'download') && asSrc.length > 1 && asSrc.some(s => s.d.type !== 'download' && s.d.type !== 'cleartext'))) a.role = 'Compromised host';
     else if (priv && asSrc.some(s => s.d.type === 'download')) a.role = 'At-risk host';
     else if (priv && asSrc.some(s => s.d.type === 'arpspoof')) a.role = 'Rogue insider';
@@ -2442,13 +2605,13 @@ function buildAttackFlow(cap, D) {
     else if (asSrc.length && asSrc.every(s => s.d.type === 'cleartext')) a.role = 'Internal client';
     else a.role = priv ? 'Internal host' : 'External host';
   }
-  const order = { 'AI model API': 9.7, 'At-risk host': 4.5, 'Malware host': 9.5, 'AI-driven attacker': 0, 'Attacker': 0, 'Botnet / spoofed': 1, 'Rogue insider': 2, 'Internal client': 3, 'Compromised host': 4, 'Victim': 5, 'Internal network': 6, 'Internal host': 7, 'External host': 8, 'External domain': 9, 'C2 server': 10 };
+  const order = { 'Worm-infected host': 3.5, 'AI model API': 9.7, 'At-risk host': 4.5, 'Malware host': 9.5, 'AI-driven attacker': 0, 'Attacker': 0, 'Botnet / spoofed': 1, 'Rogue insider': 2, 'Internal client': 3, 'Compromised host': 4, 'Victim': 5, 'Internal network': 6, 'Internal host': 7, 'External host': 8, 'External domain': 9, 'C2 server': 10 };
   const lanes = [...actors.values()].sort((a, b) => order[a.role] - order[b.role] || a.first - b.first);
   const stages = STAGES.map(s => { const ds = D.filter(d => d.stage === s.k); return { ...s, n: ds.length, t0: ds.length ? Math.min(...ds.map(d => d.t0)) : null, sev: ds.reduce((m, d) => Math.max(m, SEV_RANK[d.sev]), 0) }; });
   // narrative
   const att = lanes.filter(l => l.role === 'Attacker' || l.role === 'AI-driven attacker').map(l => l.id);
   const aiAtt = lanes.filter(l => l.role === 'AI-driven attacker').map(l => l.id);
-  const comp = lanes.filter(l => l.role === 'Compromised host').map(l => l.id);
+  const comp = lanes.filter(l => l.role === 'Compromised host' || l.role === 'Worm-infected host').map(l => l.id);
   const c2 = lanes.filter(l => l.role === 'C2 server').map(l => l.id);
   let story = '';
   const seen = stages.filter(s => s.n);
@@ -2457,6 +2620,8 @@ function buildAttackFlow(cap, D) {
   if (comp.length) story += ' ' + comp.join(', ') + (comp.length > 1 ? ' appear' : ' appears') + ' compromised';
   if (comp.length && c2.length) story += ' and talks to C2 ' + c2.join(', ');
   if (comp.length) story += '.';
+  const worms = D.filter(d => d.type === 'worm');
+  if (worms.length) story += ' A worm spread through the network (' + [...new Set(worms.map(d => d.worm.fam))].join(', ') + '): ' + worms.map(d => d.src + ' → ' + (d.worm.vics.length ? d.worm.vics.join(', ') : d.worm.swept + ' addresses')).join('; ') + '.';
   const ai = lanes.filter(l => l.role === 'AI model API').map(l => cap.llmIps.get(l.id) || l.id);
   if (ai.length) story += ' An AI agent appears to be steering the attack through ' + ai.join(', ') + '.';
   return { lanes, steps, stages, story };
@@ -2862,7 +3027,7 @@ const SEV_ICON = {
 const SEV_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
 const SEV_VAR = { critical: '--crit', high: '--high', medium: '--med', low: '--low' };
 const sevBadge = (sev, n) => `<span class="sev ${sev}">${SVGI(SEV_ICON[sev], 14)}${SEV_LABEL[sev]}${n !== undefined ? ' <span class="n">' + n + '</span>' : ''}</span>`;
-const ROLE_CLS = { 'At-risk host': 'r-compromised', 'Malware host': 'r-c2', 'AI-driven attacker': 'r-attacker', 'Attacker': 'r-attacker', 'Botnet / spoofed': 'r-botnet', 'Rogue insider': 'r-insider', 'C2 server': 'r-c2', 'AI model API': 'r-c2', 'Compromised host': 'r-compromised', 'Victim': 'r-victim' };
+const ROLE_CLS = { 'At-risk host': 'r-compromised', 'Malware host': 'r-c2', 'AI-driven attacker': 'r-attacker', 'Attacker': 'r-attacker', 'Botnet / spoofed': 'r-botnet', 'Rogue insider': 'r-insider', 'C2 server': 'r-c2', 'AI model API': 'r-c2', 'Compromised host': 'r-compromised', 'Worm-infected host': 'r-attacker', 'Victim': 'r-victim' };
 
 const S = { cap: null, A: null, idx: null, idxNT: null, view: 'overview', sel: -1, tl: 'bytes', pm: 'p', hidden: new Set(), chips: { time: null, host: null, proto: null, ev: null }, expr: '', fn: null, dirty: {}, tsel: null, stage: null, sevF: null, colorOf: new Map(), order: [], roles: new Map(), openLayers: new Set(), graph: null, pk: pkState() };
 
@@ -3512,7 +3677,7 @@ function seqSvg(cap, o = {}) {
   const lx = i => gut + lw * i + lw / 2;
   const li = new Map(lanes.map((l, i) => [l.id, i]));
   const sevC = k => C(SEV_VAR[k].slice(2));
-  const roleColor = r => ({ 'AI-driven attacker': 'crit', 'Attacker': 'crit', 'Botnet / spoofed': 'crit', 'Rogue insider': 'crit', 'C2 server': 'high', 'AI model API': 'high', 'Malware host': 'high', 'Compromised host': 'med', 'At-risk host': 'med' }[r] || 'muted');
+  const roleColor = r => ({ 'AI-driven attacker': 'crit', 'Attacker': 'crit', 'Botnet / spoofed': 'crit', 'Rogue insider': 'crit', 'C2 server': 'high', 'AI model API': 'high', 'Malware host': 'high', 'Compromised host': 'med', 'Worm-infected host': 'crit', 'At-risk host': 'med' }[r] || 'muted');
   let W = gut + lw * n + 20, body = '';
   lanes.forEach((l, i) => {
     const cut = o.compact ? 15 : 22, x = lx(i), id = l.id.length > cut ? l.id.slice(0, cut - 1) + '…' : l.id, rc = C(roleColor(l.role));
@@ -4470,7 +4635,7 @@ function makeGraph(host) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'mapsvg'); host.appendChild(svg);
   const sevVar = s => 'var(' + SEV_VAR[s] + ')';
-  const roleVar = r => ({ 'AI-driven attacker': 'var(--crit)', 'Attacker': 'var(--crit)', 'Botnet / spoofed': 'var(--crit)', 'Rogue insider': 'var(--crit)', 'C2 server': 'var(--high)', 'AI model API': 'var(--high)', 'Malware host': 'var(--high)', 'Compromised host': 'var(--med)', 'At-risk host': 'var(--med)', 'Victim': 'var(--low)' }[r]);
+  const roleVar = r => ({ 'AI-driven attacker': 'var(--crit)', 'Attacker': 'var(--crit)', 'Botnet / spoofed': 'var(--crit)', 'Rogue insider': 'var(--crit)', 'C2 server': 'var(--high)', 'AI model API': 'var(--high)', 'Malware host': 'var(--high)', 'Compromised host': 'var(--med)', 'Worm-infected host': 'var(--crit)', 'At-risk host': 'var(--med)', 'Victim': 'var(--low)' }[r]);
   const tile = n => n.role && roleVar(n.role) ? roleVar(n.role) : n.zone === 'wan' ? 'var(--s7)' : n.icon === 'router' ? 'var(--teal)' : n.isServer ? 'var(--s3)' : 'var(--s1)';
   const draw = () => {
     route();
@@ -4901,12 +5066,13 @@ async function reportModel(opts = {}) {
   const lanes = F ? F.lanes : [];
   const role = r => lanes.filter(l => l.role === r).map(l => l.id);
   const attackers = role('Attacker').concat(role('AI-driven attacker')), spoofed = role('Botnet / spoofed').length > 0, insiders = role('Rogue insider');
-  const compromised = role('Compromised host'), atRisk = role('At-risk host'), c2 = role('C2 server'), malware = role('Malware host');
+  const wormHosts = role('Worm-infected host'), compromised = role('Compromised host'), atRisk = role('At-risk host'), c2 = role('C2 server'), malware = role('Malware host');
   const creds = A.creds, files = A.files.filter(f => f.interesting && f.flags.length);
   /* the people in the story, one line each */
   const facts = [];
   if (attackers.length || spoofed) facts.push([role('AI-driven attacker').length ? 'AI-driven attacker' : 'Attacker', attackers.length ? listText(attackers) + (spoofed ? ', plus spoofed source addresses' : '') : 'Spoofed source addresses']);
   if (insiders.length) facts.push(['Rogue insider', listText(insiders)]);
+  if (wormHosts.length) facts.push(['Worm-infected', listText(wormHosts)]);
   if (compromised.length) facts.push(['Compromised', listText(compromised)]);
   if (atRisk.length) facts.push(['At risk', listText(atRisk)]);
   if (c2.length) facts.push(['Command and control', listText(c2)]);
@@ -4917,6 +5083,12 @@ async function reportModel(opts = {}) {
   const actions = [];
   const blockIps = uniqList([...attackers, ...c2, ...malware]).filter(isIp);
   if (blockIps.length) actions.push('Block ' + listText(blockIps, 6) + ' at the firewall and look for the same addresses in other logs.');
+  const worms = D.filter(d => d.type === 'worm' || WORM_TYPES.has(d.type));
+  if (worms.length) {
+    const fix = { eternalblue: 'install MS17-010 and turn off SMBv1', doublepulsar: 'install MS17-010 and turn off SMBv1', ms08067: 'install MS08-067', dcomrpc: 'install MS03-026 and block TCP 135 between workstations', slammer: 'install MS02-039 (SQL Server 2000 SP3) and block UDP 1434', codered: 'patch IIS (MS01-033)', nimda: 'patch IIS (MS00-078, MS01-020)', iotbot: 'change the devices\' default passwords, turn Telnet off and update their firmware', miraiscan: 'change the devices\' default passwords, turn Telnet off and update their firmware' };
+    const steps = uniqList(worms.map(d => fix[d.type] || (d.type === 'worm' ? fix[Object.keys(WORM_FAMILY).find(k => WORM_FAMILY[k].fam === d.worm.fam)] : null)).filter(Boolean));
+    actions.push('Contain the worm now: take ' + (wormHosts.length ? listText(wormHosts) : 'the infected hosts') + ' off the network, then ' + listText(steps) + ' on every host that is still exposed. Rebuild infected hosts rather than cleaning them.');
+  }
   if (compromised.length) actions.push('Isolate ' + listText(compromised) + ' and investigate ' + (compromised.length > 1 ? 'them' : 'it') + ' for persistence: new accounts, scheduled tasks, unknown services.');
   if (atRisk.length) actions.push('Check ' + listText(atRisk) + ': ' + (atRisk.length > 1 ? 'they were' : 'it was') + ' targeted or exposed during the attack.');
   if (insiders.length) actions.push('Find the device behind ' + listText(insiders) + ' on the local network and remove it.');

@@ -103,3 +103,47 @@ test('does not call the classic scripted intrusion AI-driven', async () => {
   const cap = await capP;
   assert.equal(cap.threats.filter(d => d.type === 'ai' || d.type === 'aitool').length, 0);
 });
+
+// Worms: each synthetic capture shows the first infection, the exploit, and the infected host attacking others
+const worm = async f => E.loadCapture(new Uint8Array(readFileSync(root + 'samples/worms/' + f)), f);
+const roleOf = (cap, id) => cap.flow.lanes.find(l => l.id === id)?.role;
+for (const [file, exploit, spreaders] of [
+  ['smb_eternalblue_worm.pcap', 'eternalblue', ['10.0.0.10', '10.0.0.20']],
+  ['conficker_ms08067.pcap', 'ms08067', ['10.10.0.15', '10.10.0.31']],
+  ['blaster_dcom.pcap', 'dcomrpc', ['10.20.0.8', '10.20.0.40']],
+  ['slammer_udp1434.pcap', 'slammer', ['192.168.5.33']],
+  ['codered_http.pcap', 'codered', ['10.30.0.80']],
+  ['mirai_telnet.pcap', 'iotbot', ['192.168.1.23']],
+]) {
+  test('worm: ' + file, async () => {
+    const cap = await worm(file);
+    const types = new Set(cap.threats.map(d => d.type));
+    assert.ok(types.has(exploit), 'missing exploit detection ' + exploit);
+    const spread = cap.threats.filter(d => d.type === 'worm').map(d => d.src);
+    for (const h of spreaders) { assert.ok(spread.includes(h), h + ' not flagged as spreading'); assert.equal(roleOf(cap, h), 'Worm-infected host'); }
+    assert.ok(cap.threats.filter(d => d.type === 'worm').every(d => d.sev === 'critical'));
+    assert.match(cap.flow.story, /A worm spread/);
+  });
+}
+
+test('worm: EternalBlue details, DoublePulsar, patched host, no SMB brute force', async () => {
+  const cap = await worm('smb_eternalblue_worm.pcap');
+  const eb = cap.threats.filter(d => d.type === 'eternalblue');
+  assert.equal(eb.length, 5);
+  assert.equal(eb.filter(d => d.sev === 'critical').length, 4, 'four exploits succeeded');
+  assert.ok(cap.threats.some(d => d.type === 'doublepulsar' && /load code on 10\.0\.0\.11/.test(d.title)));
+  assert.equal(roleOf(cap, '10.0.0.21'), 'Victim', 'the patched host is not compromised');
+  assert.equal(roleOf(cap, '10.0.0.11'), 'Compromised host');
+  assert.ok(!cap.threats.some(d => d.type === 'bruteforce'), 'exploit sessions are not password guessing');
+  const second = cap.threats.find(d => d.type === 'worm' && d.src === '10.0.0.20');
+  assert.equal(second.worm.from, '10.0.0.10');
+  assert.deepEqual([...second.worm.vics].sort(), ['10.0.0.12', '10.0.0.22']);
+});
+
+test('worm: the ordinary samples raise no worm detections', async () => {
+  const WT = new Set(['worm', 'eternalblue', 'doublepulsar', 'ms08067', 'dcomrpc', 'slammer', 'codered', 'nimda', 'iotbot', 'miraiscan', 'tftpexe']);
+  for (const f of ['attack_scenario.pcap', 'artex_ai_attack.pcap']) {
+    const cap = await E.loadCapture(new Uint8Array(readFileSync(root + 'samples/' + f)), f);
+    assert.ok(!cap.threats.some(d => WT.has(d.type)), f);
+  }
+});

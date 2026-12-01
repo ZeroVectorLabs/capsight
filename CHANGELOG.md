@@ -2,6 +2,16 @@
 
 Notable changes to Capsight, newest first.
 
+## 4.1.0 (2026-12-01)
+
+- **Worm detection.** A capture of WannaCry spreading used to show no detections at all. Capsight now recognises the classic worm exploits on the wire and the spreading itself:
+  - **EternalBlue and EternalRomance (MS17-010)**, as used by WannaCry and NotPetya: the SMBv1 exploit pattern, then the **DoublePulsar** backdoor, telling apart a backdoor that is present (reply Multiplex ID 81), one that loaded a payload (ID 82) and a target that refused it (probably patched).
+  - **MS08-067** (Conficker), **MS03-026 DCOM RPC** (Blaster, Welchia) with the worm copy pulled over **TFTP**, **SQL Slammer** on UDP 1434, **Code Red** and **Nimda** requests to IIS, and **Mirai-style** Telnet infections and scanning (SYN sequence number equal to the target's address).
+  - **Worm spreading:** a host that was exploited and then exploits or sweeps other hosts with the same weapon, or one host exploiting several, is reported as critical with who infected it, whom it attacked and the worm family. It is labelled **Worm-infected host** across the app and the report, the hosts it broke into **Compromised host**, and the Threats story traces the chain.
+  - The findings report adds a containment step with the patch for each family.
+  - EternalBlue sessions are no longer misreported as an SMB brute force.
+- **New samples:** six synthetic worm captures in `samples/worms/`, from `tools/gen_worm_pcaps.py` (`npm run sample:worms`).
+
 ## 4.0.0 (2026-11-25)
 
 - **AI involved? Malicious?** The AI notice and detections now answer these separately, with a confidence of Confirmed, Likely or Possible. Calling an AI service on its own is no longer an alarm: it is a low-severity "AI service used" note unless the same host is part of the attack, and regular model calls are rated by whether the host is attacking.

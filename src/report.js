@@ -41,12 +41,13 @@ async function reportModel(opts = {}) {
   const lanes = F ? F.lanes : [];
   const role = r => lanes.filter(l => l.role === r).map(l => l.id);
   const attackers = role('Attacker').concat(role('AI-driven attacker')), spoofed = role('Botnet / spoofed').length > 0, insiders = role('Rogue insider');
-  const compromised = role('Compromised host'), atRisk = role('At-risk host'), c2 = role('C2 server'), malware = role('Malware host');
+  const wormHosts = role('Worm-infected host'), compromised = role('Compromised host'), atRisk = role('At-risk host'), c2 = role('C2 server'), malware = role('Malware host');
   const creds = A.creds, files = A.files.filter(f => f.interesting && f.flags.length);
   /* the people in the story, one line each */
   const facts = [];
   if (attackers.length || spoofed) facts.push([role('AI-driven attacker').length ? 'AI-driven attacker' : 'Attacker', attackers.length ? listText(attackers) + (spoofed ? ', plus spoofed source addresses' : '') : 'Spoofed source addresses']);
   if (insiders.length) facts.push(['Rogue insider', listText(insiders)]);
+  if (wormHosts.length) facts.push(['Worm-infected', listText(wormHosts)]);
   if (compromised.length) facts.push(['Compromised', listText(compromised)]);
   if (atRisk.length) facts.push(['At risk', listText(atRisk)]);
   if (c2.length) facts.push(['Command and control', listText(c2)]);
@@ -57,6 +58,12 @@ async function reportModel(opts = {}) {
   const actions = [];
   const blockIps = uniqList([...attackers, ...c2, ...malware]).filter(isIp);
   if (blockIps.length) actions.push('Block ' + listText(blockIps, 6) + ' at the firewall and look for the same addresses in other logs.');
+  const worms = D.filter(d => d.type === 'worm' || WORM_TYPES.has(d.type));
+  if (worms.length) {
+    const fix = { eternalblue: 'install MS17-010 and turn off SMBv1', doublepulsar: 'install MS17-010 and turn off SMBv1', ms08067: 'install MS08-067', dcomrpc: 'install MS03-026 and block TCP 135 between workstations', slammer: 'install MS02-039 (SQL Server 2000 SP3) and block UDP 1434', codered: 'patch IIS (MS01-033)', nimda: 'patch IIS (MS00-078, MS01-020)', iotbot: 'change the devices\' default passwords, turn Telnet off and update their firmware', miraiscan: 'change the devices\' default passwords, turn Telnet off and update their firmware' };
+    const steps = uniqList(worms.map(d => fix[d.type] || (d.type === 'worm' ? fix[Object.keys(WORM_FAMILY).find(k => WORM_FAMILY[k].fam === d.worm.fam)] : null)).filter(Boolean));
+    actions.push('Contain the worm now: take ' + (wormHosts.length ? listText(wormHosts) : 'the infected hosts') + ' off the network, then ' + listText(steps) + ' on every host that is still exposed. Rebuild infected hosts rather than cleaning them.');
+  }
   if (compromised.length) actions.push('Isolate ' + listText(compromised) + ' and investigate ' + (compromised.length > 1 ? 'them' : 'it') + ' for persistence: new accounts, scheduled tasks, unknown services.');
   if (atRisk.length) actions.push('Check ' + listText(atRisk) + ': ' + (atRisk.length > 1 ? 'they were' : 'it was') + ' targeted or exposed during the attack.');
   if (insiders.length) actions.push('Find the device behind ' + listText(insiders) + ' on the local network and remove it.');
