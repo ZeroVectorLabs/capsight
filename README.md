@@ -237,11 +237,13 @@ A worm is an exploit that copies itself: a host is broken into, then attacks oth
 | EternalBlue and EternalRomance (MS17-010): WannaCry, NotPetya | The SMBv1 exploit pattern (an oversized NT Transact request and a run of Trans2 or Transaction Secondary requests), then the DoublePulsar backdoor: Trans2 SESSION_SETUP commands and the implant's replies with Multiplex ID 81 (backdoor present) or 82 (payload loaded). A target that refuses the backdoor check is reported as probably patched. | T1210, T1071 |
 | MS08-067: Conficker | A `\..\..\` path sent through the Server service (srvsvc) over SMB | T1210 |
 | MS03-026 DCOM RPC: Blaster, Welchia | A bind to the ISystemActivator interface on port 135 followed by an oversized request; the worm copy pulled over TFTP | T1210, T1105 |
+| WannaCry with no vulnerable neighbour | The kill-switch domain lookup WannaCry makes when it starts, then SMB scanning of the LAN and of random internet addresses | T1480, T1046 |
+| Any worm scanning for victims | A local host trying a worm port (SMB, RPC, MSSQL, Telnet, ADB, router-exploit ports) on dozens of random internet addresses across many unrelated networks | T1046, T1210 |
 | SQL Slammer (MS02-039) | The single 376-byte UDP packet to port 1434 that is the whole worm | T1210 |
 | Code Red and Nimda | `GET /default.ida?NNNN…%u9090` and traversals to `cmd.exe` or `root.exe` on IIS | T1190, T1210 |
 | Mirai and its variants | A Telnet login followed by the loader's `/bin/busybox MIRAI`-style check and download, and SYN scanning of 23/2323 with the sequence number set to the target's address | T1059.004, T1046 |
 
-Checked against public captures of WannaCry spreading with EternalBlue and of the Shadow Brokers exploits (EternalBlue, EternalRomance, DoublePulsar, the Metasploit MS17-010 module), and against the synthetic captures in [`samples/worms/`](samples/worms), which `npm run sample:worms` regenerates. Those show each family's first infection, the exploit and the infected host turning on others, with inert stand-ins in place of exploit code.
+Checked against public captures of WannaCry spreading with EternalBlue and of the Shadow Brokers exploits (EternalBlue, EternalRomance, DoublePulsar, the Metasploit MS17-010 module), and against the synthetic captures in [`samples/worms/`](samples/worms), which `npm run sample:worms` regenerates. Most show each family's first infection, the exploit and the infected host turning on others, with inert stand-ins in place of exploit code.
 
 ### AI-driven attacks
 
@@ -276,12 +278,12 @@ No single sign proves that an AI is driving, because fast scripts share some of 
 | Initial access | SQL injection, XSS, path traversal, command injection, Log4Shell, Shellshock, Heartbleed, with signs of success read from the response | T1190 |
 | Web shells | A server-script file uploaded through the app and then driven with `?cmd=` requests, with the commands run | T1505.003 |
 | Credential access | SSH, FTP, RDP, SMB, database and web-login brute force; cleartext credentials (including LDAP simple binds); ARP spoofing; rogue DHCP; cloud tokens taken from the instance metadata service (Azure, AWS, Google Cloud); kerberoasting, with RC4 requests flagged | T1110, T1040, T1557, T1552.005, T1558.003 |
-| Discovery | Active Directory reconnaissance over LDAP (service accounts, admins, LAPS passwords, trusts) | T1087.002 |
+| Discovery | Active Directory reconnaissance over LDAP (service accounts, admins, LAPS passwords, trusts); public-IP lookups, as stealers and RATs make when they start | T1087.002, T1016 |
 | Execution | Interactive and reverse shells over TCP, with the commands issued | T1059.004 |
 | Lateral movement | Internal hosts probing other internal hosts on SMB, RDP, SSH, WinRM or VNC; worms exploiting their way from host to host (see [Worms](#worms)) | T1021, T1210 |
-| Command and control | Periodic beaconing, sessions on backdoor ports, tool and stager downloads, executables disguised as other file types, NXDOMAIN bursts (DGA), ICMP tunnels | T1071, T1571, T1105, T1036.008, T1568.002, T1095 |
+| Command and control | XWorm RAT command channels; RAT heartbeats on one long-lived connection; a blockchain RPC call followed by a new server (EtherHiding), with that server raised as likely C2; periodic beaconing, sessions on backdoor ports, tool and stager downloads, executables disguised as other file types, NXDOMAIN bursts (DGA), ICMP tunnels | T1071, T1571, T1105, T1036.008, T1568.002, T1095 |
 | Exfiltration | DNS tunnelling (with an estimate of the data encoded), large outbound transfers | T1048.003, T1041 |
-| Impact | SYN floods (including spoofed sources), ICMP floods, DHCP starvation | T1498, T1499 |
+| Impact | SYN floods (including spoofed sources), ICMP floods, HTTP floods such as HULK (random cache-busting URLs, rotating User-Agents), DHCP starvation | T1498, T1499, T1499.002 |
 
 Detection is heuristic. A clean result does not prove the traffic is benign, and every finding should be confirmed against its evidence packets.
 
@@ -322,6 +324,7 @@ npm run test:browser    # browser smoke test; needs `pip install playwright` and
 npm run sample          # regenerate samples/attack_scenario.pcap (needs scapy and Pillow)
 npm run sample:artex    # regenerate samples/artex_ai_attack.pcap (needs scapy)
 npm run sample:worms    # regenerate the worm captures in samples/worms/ (needs scapy)
+npm run sample:malware  # regenerate the flood, RAT and stealer captures in samples/malware/ (needs scapy)
 ```
 
 Edit files in `src/`, run `npm run build`, and commit the rebuilt `dist/capsight.html` together with your source changes. Every push to `main` that changes `dist/` redeploys the live site through `.github/workflows/pages.yml`. CI runs the tests and `python3 tools/build.py --check`, which fails if the committed bundle is stale.
@@ -347,10 +350,12 @@ fonts/            DM Sans and IBM Plex Mono (SIL Open Font License), embedded at
 samples/          attack_scenario.pcap
                   artex_ai_attack.pcap  an ARTEX-style AI-driven intrusion, built from public reporting
                   worms/          EternalBlue, Conficker, Blaster, Slammer, Code Red and Mirai-style worm captures
+                  malware/        HULK HTTP flood, XWorm-style RAT and an EtherHiding macOS stealer
 tools/
   build.py          bundles everything into dist/capsight.html
   gen_attack_pcap.py  generates the sample capture
   gen_worm_pcaps.py   generates the worm captures
+  gen_malware_pcaps.py  generates the flood, RAT and stealer captures
   screenshots.py    retakes the README screenshots and start-page images
 tests/
   engine.test.mjs   engine tests for Node's built-in test runner

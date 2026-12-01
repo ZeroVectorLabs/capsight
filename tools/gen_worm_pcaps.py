@@ -10,6 +10,7 @@ payloads are inert stand-ins (padding and markers in the right places), not work
   samples/worms/blaster_dcom.pcap           Blaster-style: MS03-026 DCOM RPC on 135, shell on 4444, copy pulled over TFTP
   samples/worms/slammer_udp1434.pcap        SQL Slammer: one 376-byte UDP packet to 1434, sprayed at random addresses
   samples/worms/codered_http.pcap           Code Red: GET /default.ida?NNNN... overflow, then the web server attacks others
+  samples/worms/wannacry_killswitch_scan.pcap  WannaCry on a host with no vulnerable neighbours: kill-switch lookup, then SMB scanning of the LAN and random internet addresses
   samples/worms/mirai_telnet.pcap           Mirai-style: Telnet login with a default password, busybox check, loader, then SYN scanning of 23/2323
 """
 import random, struct, datetime, os, sys
@@ -331,5 +332,27 @@ def gen_mirai():
     cap.save()
 
 
+def gen_wannacry_scan():
+    cap = Cap('wannacry_killswitch_scan.pcap', 2017)
+    host = '192.168.1.105'
+    background(cap, [host, '192.168.1.20', '192.168.1.31'], 60, dns='192.168.1.1')
+    name = b'iuqerfsodp9ifjaposdfjhgosurijfaewrwergwea.com'
+    q = b''.join(bytes([len(x)]) + x for x in name.split(b'.')) + b'\0\0\1\0\1'
+    cap.udp(3.0, host, '192.168.1.1', 51234, 53, struct.pack('>HHHHHH', 0x5a17, 0x0100, 1, 0, 0, 0) + q)
+    cap.udp(3.02, '192.168.1.1', host, 53, 51234, struct.pack('>HHHHHH', 0x5a17, 0x8183, 1, 0, 0, 0) + q)   # NXDOMAIN: WannaCry carries on
+    t = 4.0
+    for i in range(1, 255):                 # the local /24 first: patched or firewalled hosts reset or ignore it
+        ip = '192.168.1.%d' % i
+        if ip != host:
+            cap.syn(t, host, ip, 445, answered=False); t += 0.01
+    for i in range(220):                    # then random internet addresses, each tried with a retransmission
+        dst = '%d.%d.%d.%d' % (random.choice([x for x in range(1, 224) if x not in (10, 127, 172, 192)]), random.randint(0, 255), random.randint(0, 255), random.randint(1, 254))
+        sp, seq = random.randint(1025, 65000), random.randint(1, 2**31)
+        for k in range(2):
+            cap.add(t + k * 3, host, dst, TCP(sport=sp, dport=445, flags='S', seq=seq, window=8192))
+        t += 0.05
+    cap.save()
+
+
 if __name__ == '__main__':
-    gen_smb_worm(); gen_conficker(); gen_blaster(); gen_slammer(); gen_codered(); gen_mirai()
+    gen_wannacry_scan(); gen_smb_worm(); gen_conficker(); gen_blaster(); gen_slammer(); gen_codered(); gen_mirai()
