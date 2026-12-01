@@ -159,7 +159,7 @@ function makeGraph(host) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'mapsvg'); host.appendChild(svg);
   const sevVar = s => 'var(' + SEV_VAR[s] + ')';
-  const roleVar = r => ({ 'AI-driven attacker': 'var(--crit)', 'Attacker': 'var(--crit)', 'Botnet / spoofed': 'var(--crit)', 'Rogue insider': 'var(--crit)', 'C2 server': 'var(--high)', 'AI model API': 'var(--high)', 'Malware host': 'var(--high)', 'Compromised host': 'var(--med)', 'At-risk host': 'var(--med)', 'Victim': 'var(--low)' }[r]);
+  const roleVar = r => ({ 'AI-driven attacker': 'var(--crit)', 'Attacker': 'var(--crit)', 'Botnet / spoofed': 'var(--crit)', 'Rogue insider': 'var(--crit)', 'C2 server': 'var(--high)', 'AI model API': 'var(--high)', 'Malware host': 'var(--high)', 'Compromised host': 'var(--med)', 'Worm-infected host': 'var(--crit)', 'At-risk host': 'var(--med)', 'Victim': 'var(--low)' }[r]);
   const tile = n => n.role && roleVar(n.role) ? roleVar(n.role) : n.zone === 'wan' ? 'var(--s7)' : n.icon === 'router' ? 'var(--teal)' : n.isServer ? 'var(--s3)' : 'var(--s1)';
   const draw = () => {
     route();

@@ -35,7 +35,7 @@ const SEV_ICON = {
 const SEV_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
 const SEV_VAR = { critical: '--crit', high: '--high', medium: '--med', low: '--low' };
 const sevBadge = (sev, n) => `<span class="sev ${sev}">${SVGI(SEV_ICON[sev], 14)}${SEV_LABEL[sev]}${n !== undefined ? ' <span class="n">' + n + '</span>' : ''}</span>`;
-const ROLE_CLS = { 'At-risk host': 'r-compromised', 'Malware host': 'r-c2', 'AI-driven attacker': 'r-attacker', 'Attacker': 'r-attacker', 'Botnet / spoofed': 'r-botnet', 'Rogue insider': 'r-insider', 'C2 server': 'r-c2', 'AI model API': 'r-c2', 'Compromised host': 'r-compromised', 'Victim': 'r-victim' };
+const ROLE_CLS = { 'At-risk host': 'r-compromised', 'Malware host': 'r-c2', 'AI-driven attacker': 'r-attacker', 'Attacker': 'r-attacker', 'Botnet / spoofed': 'r-botnet', 'Rogue insider': 'r-insider', 'C2 server': 'r-c2', 'AI model API': 'r-c2', 'Compromised host': 'r-compromised', 'Worm-infected host': 'r-attacker', 'Victim': 'r-victim' };
 
 const S = { cap: null, A: null, idx: null, idxNT: null, view: 'overview', sel: -1, tl: 'bytes', pm: 'p', hidden: new Set(), chips: { time: null, host: null, proto: null, ev: null }, expr: '', fn: null, dirty: {}, tsel: null, stage: null, sevF: null, colorOf: new Map(), order: [], roles: new Map(), openLayers: new Set(), graph: null, pk: pkState() };
 
@@ -685,7 +685,7 @@ function seqSvg(cap, o = {}) {
   const lx = i => gut + lw * i + lw / 2;
   const li = new Map(lanes.map((l, i) => [l.id, i]));
   const sevC = k => C(SEV_VAR[k].slice(2));
-  const roleColor = r => ({ 'AI-driven attacker': 'crit', 'Attacker': 'crit', 'Botnet / spoofed': 'crit', 'Rogue insider': 'crit', 'C2 server': 'high', 'AI model API': 'high', 'Malware host': 'high', 'Compromised host': 'med', 'At-risk host': 'med' }[r] || 'muted');
+  const roleColor = r => ({ 'AI-driven attacker': 'crit', 'Attacker': 'crit', 'Botnet / spoofed': 'crit', 'Rogue insider': 'crit', 'C2 server': 'high', 'AI model API': 'high', 'Malware host': 'high', 'Compromised host': 'med', 'Worm-infected host': 'crit', 'At-risk host': 'med' }[r] || 'muted');
   let W = gut + lw * n + 20, body = '';
   lanes.forEach((l, i) => {
     const cut = o.compact ? 15 : 22, x = lx(i), id = l.id.length > cut ? l.id.slice(0, cut - 1) + '…' : l.id, rc = C(roleColor(l.role));

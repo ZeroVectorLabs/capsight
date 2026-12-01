@@ -8,8 +8,8 @@ authors:
 repository-code: "https://github.com/ZeroVectorLabs/capsight"
 url: "https://zerovectorlabs.github.io/capsight/"
 license: MIT
-version: 4.0.0
-date-released: "2026-11-25"
+version: 4.1.0
+date-released: "2026-12-01"
 keywords:
   - pcap
   - network forensics

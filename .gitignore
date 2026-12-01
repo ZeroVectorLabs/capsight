@@ -10,3 +10,4 @@ __pycache__/
 *.pcapng
 *.cap
 !samples/*.pcap
+!samples/worms/*.pcap
