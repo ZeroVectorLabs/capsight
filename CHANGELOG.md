@@ -2,6 +2,14 @@
 
 Notable changes to Capsight, newest first.
 
+## 4.1.1 (2026-12-01)
+
+- **Worms with no exploit in the capture.** A WannaCry-infected host that finds no vulnerable neighbour never sends the exploit, so 4.1.0 only reported a horizontal scan. Capsight now flags:
+  - the **WannaCry kill-switch lookup** (critical), which WannaCry makes as soon as it starts;
+  - **worm-like scanning of the internet**: a local host trying a worm port (SMB, RPC, MSSQL, Telnet, ADB or router-exploit ports) on dozens of random internet addresses across many unrelated networks;
+  - and from those, **Worm spreading** for the host, critical when the kill switch or the Mirai fingerprint confirms it.
+- New sample `samples/worms/wannacry_killswitch_scan.pcap`.
+
 ## 4.1.0 (2026-12-01)
 
 - **Worm detection.** A capture of WannaCry spreading used to show no detections at all. Capsight now recognises the classic worm exploits on the wire and the spreading itself:

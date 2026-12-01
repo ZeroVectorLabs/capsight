@@ -237,11 +237,13 @@ A worm is an exploit that copies itself: a host is broken into, then attacks oth
 | EternalBlue and EternalRomance (MS17-010): WannaCry, NotPetya | The SMBv1 exploit pattern (an oversized NT Transact request and a run of Trans2 or Transaction Secondary requests), then the DoublePulsar backdoor: Trans2 SESSION_SETUP commands and the implant's replies with Multiplex ID 81 (backdoor present) or 82 (payload loaded). A target that refuses the backdoor check is reported as probably patched. | T1210, T1071 |
 | MS08-067: Conficker | A `\..\..\` path sent through the Server service (srvsvc) over SMB | T1210 |
 | MS03-026 DCOM RPC: Blaster, Welchia | A bind to the ISystemActivator interface on port 135 followed by an oversized request; the worm copy pulled over TFTP | T1210, T1105 |
+| WannaCry with no vulnerable neighbour | The kill-switch domain lookup WannaCry makes when it starts, then SMB scanning of the LAN and of random internet addresses | T1480, T1046 |
+| Any worm scanning for victims | A local host trying a worm port (SMB, RPC, MSSQL, Telnet, ADB, router-exploit ports) on dozens of random internet addresses across many unrelated networks | T1046, T1210 |
 | SQL Slammer (MS02-039) | The single 376-byte UDP packet to port 1434 that is the whole worm | T1210 |
 | Code Red and Nimda | `GET /default.ida?NNNN…%u9090` and traversals to `cmd.exe` or `root.exe` on IIS | T1190, T1210 |
 | Mirai and its variants | A Telnet login followed by the loader's `/bin/busybox MIRAI`-style check and download, and SYN scanning of 23/2323 with the sequence number set to the target's address | T1059.004, T1046 |
 
-Checked against public captures of WannaCry spreading with EternalBlue and of the Shadow Brokers exploits (EternalBlue, EternalRomance, DoublePulsar, the Metasploit MS17-010 module), and against the synthetic captures in [`samples/worms/`](samples/worms), which `npm run sample:worms` regenerates. Those show each family's first infection, the exploit and the infected host turning on others, with inert stand-ins in place of exploit code.
+Checked against public captures of WannaCry spreading with EternalBlue and of the Shadow Brokers exploits (EternalBlue, EternalRomance, DoublePulsar, the Metasploit MS17-010 module), and against the synthetic captures in [`samples/worms/`](samples/worms), which `npm run sample:worms` regenerates. Most show each family's first infection, the exploit and the infected host turning on others, with inert stand-ins in place of exploit code.
 
 ### AI-driven attacks
 

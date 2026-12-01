@@ -676,9 +676,13 @@ const WORM_FAMILY = {
   nimda: { fam: 'Nimda (IIS directory traversal)', eg: 'Nimda', port: 80 },
   iotbot: { fam: 'Mirai-style Telnet worm', eg: 'Mirai and its variants', port: 23 },
 };
+// WannaCry asks for one of these first and only spreads if it gets no answer
+const WANNACRY_KILLSWITCH = /(^|\.)((iuqer|iffer|iuqss)fsodp9ifjaposdfjhgosurijfaewrwergwea|ayylmaotjhsstasdfasdfasdfasdfasdfasdfasdf|ifferfsodp9ifjaposdfjhgosurijfaewrrergwea)\.(com|test|net)\.?$/i;
+// ports worms spray at random addresses; a workstation has no reason to open them to dozens of internet hosts
+const WORM_SCAN_PORTS = { 445: ['SMB worm', 'WannaCry, Conficker'], 139: ['SMB worm', 'WannaCry, Conficker'], 135: ['DCOM RPC worm', 'Blaster, Welchia'], 1433: ['MSSQL worm', 'MSSQL brute-force worms'], 23: ['Telnet worm', 'Mirai and its variants'], 2323: ['Telnet worm', 'Mirai and its variants'], 5555: ['ADB worm', 'ADB.Miner, Trinity'], 7547: ['router worm', 'Mirai variants (TR-064)'], 37215: ['router worm', 'Mirai variants (Huawei HG532)'], 52869: ['router worm', 'Mirai variants (Realtek UPnP)'] };
 const SYSACTIVATOR = [0xb8, 0x4a, 0x9f, 0x4d, 0x1c, 0x7d, 0xcf, 0x11, 0x86, 0x1e, 0x00, 0x20, 0xaf, 0x6e, 0x7c, 0x57];
 const U16_TRAVERSAL = [0x5c, 0, 0x2e, 0, 0x2e, 0, 0x5c, 0, 0x2e, 0, 0x2e, 0, 0x5c, 0];
-const WORM_TYPES = new Set(['eternalblue', 'doublepulsar', 'ms08067', 'dcomrpc', 'slammer', 'codered', 'nimda', 'iotbot', 'miraiscan']);
+const WORM_TYPES = new Set(['eternalblue', 'doublepulsar', 'ms08067', 'dcomrpc', 'slammer', 'codered', 'nimda', 'iotbot', 'miraiscan', 'wormscan', 'killswitch']);
 function smbExploit(b) { return b.sec >= 5 || b.tsec >= 5 || (b.ntBig > 0 && b.sec + b.tsec >= 1); }
 function ipNum(ip) { const p = ip.split('.'); return p.length === 4 ? ((+p[0] * 256 + +p[1]) * 256 + +p[2]) * 256 + +p[3] : -1; }
 
@@ -688,9 +692,12 @@ function detectWorms(cap, D, add) {
   const has = (o, n, seq) => { const e = o + Math.min(n, 4096) - seq.length; for (let i = o; i <= e; i++) { let j = 0; while (j < seq.length && u8[i + j] === seq[j]) j++; if (j === seq.length) return true; } return false; };
   const get = (m, k, init) => { let o = m.get(k); if (!o) { o = init(); m.set(k, o); } return o; };
   const pair = () => ({ ev: [], n: 0 });
-  const smb = new Map(), ms08 = new Map(), dcomBind = new Set(), dcom = new Map(), slam = new Map(), web = new Map(), iot = new Map(), mirai = new Map(), tftp = [];
+  const smb = new Map(), ms08 = new Map(), dcomBind = new Set(), dcom = new Map(), slam = new Map(), web = new Map(), iot = new Map(), mirai = new Map(), tftp = [], kill = new Map(), spray = new Map();
   for (const r of pk) {
     const s = r.s, o = r.off + (s.plo || 0), n = s.pll || 0;
+    const qn = s.dns && !s.dns.qr && s.dns.qs && s.dns.qs[0] ? s.dns.qs[0].name : s.http && s.http.host ? s.http.host : '';
+    if (qn && WANNACRY_KILLSWITCH.test(qn)) { const m = get(kill, s.src, () => ({ name: qn.replace(/\.$/, ''), ev: [] })); m.ev.push(r.i); }
+    if (WORM_SCAN_PORTS[s.dp] && isIp(s.dst) && !isPrivate(s.dst) && isPrivate(s.src) && (s.l4 === 'TCP' && (s.fl & 2) && !(s.fl & 16))) { const m = get(spray, s.src + '|' + s.dp, () => ({ src: s.src, port: s.dp, dsts: new Set(), nets: new Set(), ev: [] })); if (!m.dsts.has(s.dst)) { m.dsts.add(s.dst); m.nets.add(s.dst.split('.')[0]); m.ev.push(r.i); } }
     if (s.l4 === 'TCP' && (s.fl & 2) && !(s.fl & 16) && (s.dp === 23 || s.dp === 2323) && s.seq === ipNum(s.dst)) { const m = get(mirai, s.src, () => ({ dsts: new Set(), ev: [] })); m.dsts.add(s.dst); m.ev.push(r.i); }
     if (!n) continue;
     if (s.l4 === 'TCP' && (s.dp === 445 || s.sp === 445 || s.dp === 139 || s.sp === 139)) {
@@ -793,6 +800,19 @@ function detectWorms(cap, D, add) {
   for (const [src, m] of mirai) if (m.dsts.size >= 10) add({ type: 'miraiscan', title: 'Mirai-family Telnet scanning (' + m.dsts.size + ' targets)', sev: 'high', stage: isPrivate(src) ? 'lateral' : 'recon', tech: 'T1046', techName: 'Network Service Discovery', src, dst: m.dsts.size + ' hosts', count: m.ev.length,
     summary: src + ' sent SYNs to Telnet (23/2323) on ' + m.dsts.size + ' addresses with the TCP sequence number set to the target\'s own IP address, the fingerprint of the Mirai scanner. The host is very likely a bot looking for its next victims.', details: [['Targets', m.dsts.size], ['Fingerprint', 'sequence number = destination IP']], ev: m.ev });
 
+  for (const [src, m] of kill) add({ type: 'killswitch', title: 'WannaCry kill-switch check from ' + src, sev: 'critical', stage: 'exec', tech: 'T1480', techName: 'Execution Guardrails (kill switch)', src, dst: m.name, count: m.ev.length,
+    summary: src + ' looked up ' + m.name + ', the kill-switch domain WannaCry checks as soon as it starts. If the lookup fails the ransomware encrypts the host and starts spreading over SMB; if it succeeds it stops. Either way, WannaCry ran on ' + src + '.', details: [['Domain', m.name], ['Lookups', m.ev.length]], ev: m.ev });
+  const scans = [];
+  for (const m of spray.values()) {
+    if (m.dsts.size < 30 || m.nets.size < 8) continue;   // dozens of addresses across many unrelated networks: random target picking
+    const [kind, eg] = WORM_SCAN_PORTS[m.port];
+    const sure = kill.has(m.src) || (m.port === 23 || m.port === 2323) && mirai.has(m.src);
+    add({ type: 'wormscan', title: 'Worm-like scanning of the internet on port ' + m.port + ' (' + m.dsts.size + ' addresses)', sev: sure ? 'critical' : 'high', stage: 'disc', tech: 'T1046', techName: 'Network Service Discovery', src: m.src, dst: m.dsts.size + ' hosts', dport: m.port, count: m.dsts.size,
+      summary: m.src + ' tried to open port ' + m.port + ' (' + (TCP_PORTS[m.port] || 'tcp') + ') on ' + m.dsts.size + ' internet addresses spread over ' + m.nets.size + ' unrelated networks. Picking random addresses on this port is how a ' + kind + ' (' + eg + ') looks for its next victims; ordinary software does not do this.' + (kill.has(m.src) ? ' The same host checked the WannaCry kill switch.' : ''),
+      details: [['Port', m.port + ' (' + (TCP_PORTS[m.port] || 'tcp') + ')'], ['Internet addresses tried', m.dsts.size], ['Different /8 networks', m.nets.size], ['Likely', kind + ' (' + eg + ')']], ev: m.ev });
+    scans.push({ src: m.src, port: m.port, n: m.dsts.size, ev: m.ev, kind, eg, sure });
+  }
+
   // ---------- the spreading verdict ----------
   const byAtt = new Map(), firstIn = new Map();
   for (const e of edges) { get(byAtt, e.att, () => []).push(e); const f = firstIn.get(e.vic); if (!f || e.t < f.t) firstIn.set(e.vic, e); }
@@ -816,6 +836,15 @@ function detectWorms(cap, D, add) {
       summary: (inE ? h + ' was itself exploited by ' + inE.att + ' with ' + fam.fam + ', then turned on other hosts: ' : h + ' attacked other hosts with ' + fam.fam + ': ') + (vlist.length ? 'it exploited ' + vlist.slice(0, 5).join(', ') + (vlist.length > 5 ? ' and ' + (vlist.length - 5) + ' more' : '') : '') + (vlist.length && scan ? ' and ' : '') + (scan ? 'it probed ' + scan + ' addresses on port ' + fam.port : '') + '. A host that is broken into and then attacks others the same way is the mark of a self-propagating worm (' + fam.eg + ').',
       details: [['Worm family', fam.fam + ' (e.g. ' + fam.eg + ')'], ['Infected by', inE ? inE.att + ' at ' + fmtDur(inE.t - pk[0].t) + ' into the capture' : 'Not in this capture (first infected host seen)'], ['Hosts it exploited', vlist.join(', ') || '—'], ['Hosts it probed on port ' + fam.port, scan || '—']],
       ev: [...new Set([...(inE ? inE.ev.slice(0, 3) : []), ...after.flatMap(e => e.ev.slice(0, 3)), ...sweepEv.slice(0, 40)])].sort((a, b) => a - b) });
+  }
+  // no exploit in the capture, but the host is spraying a worm port across the internet
+  const spreaders = new Set(D.filter(d => d.type === 'worm').map(d => d.src));
+  for (const sc of scans) {
+    if (spreaders.has(sc.src)) continue; spreaders.add(sc.src);
+    const fam = kill.has(sc.src) ? 'WannaCry (SMB, EternalBlue)' : sc.kind;
+    add({ type: 'worm', title: (sc.sure ? 'Worm spreading from ' : 'Likely worm spreading from ') + sc.src + ' (' + fam + ')', sev: sc.sure ? 'critical' : 'high', stage: 'lateral', tech: 'T1210', techName: 'Exploitation of Remote Services', src: sc.src, dst: sc.n + ' hosts', count: sc.n, worm: { fam, eg: sc.eg, from: null, at: null, vics: [], swept: sc.n },
+      summary: sc.src + ' is behaving like a worm: it is trying port ' + sc.port + ' on ' + sc.n + ' random internet addresses' + (kill.has(sc.src) ? ' after checking the WannaCry kill switch' : '') + '. No target answered with an exploitable service in this capture, so no infection of another host is shown, but ' + sc.src + ' itself should be treated as infected.',
+      details: [['Worm family', fam + ' (e.g. ' + sc.eg + ')'], ['Port', sc.port], ['Internet addresses tried', sc.n], ['Kill-switch check', kill.has(sc.src) ? 'Yes' : 'No']], ev: (kill.has(sc.src) ? kill.get(sc.src).ev.slice(0, 2) : []).concat(sc.ev.slice(0, 40)).sort((a, b) => a - b) });
   }
 }
 

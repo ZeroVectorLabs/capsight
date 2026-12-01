@@ -8,7 +8,7 @@ authors:
 repository-code: "https://github.com/ZeroVectorLabs/capsight"
 url: "https://zerovectorlabs.github.io/capsight/"
 license: MIT
-version: 4.1.0
+version: 4.1.1
 date-released: "2026-12-01"
 keywords:
   - pcap

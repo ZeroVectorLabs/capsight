@@ -114,6 +114,7 @@ for (const [file, exploit, spreaders] of [
   ['slammer_udp1434.pcap', 'slammer', ['192.168.5.33']],
   ['codered_http.pcap', 'codered', ['10.30.0.80']],
   ['mirai_telnet.pcap', 'iotbot', ['192.168.1.23']],
+  ['wannacry_killswitch_scan.pcap', 'killswitch', ['192.168.1.105']],
 ]) {
   test('worm: ' + file, async () => {
     const cap = await worm(file);
@@ -140,8 +141,17 @@ test('worm: EternalBlue details, DoublePulsar, patched host, no SMB brute force'
   assert.deepEqual([...second.worm.vics].sort(), ['10.0.0.12', '10.0.0.22']);
 });
 
+test('worm: WannaCry with no exploit in the capture is still flagged', async () => {
+  const cap = await worm('wannacry_killswitch_scan.pcap');
+  const ws = cap.threats.find(d => d.type === 'wormscan');
+  assert.ok(ws && ws.dport === 445 && ws.count >= 200 && ws.sev === 'critical');
+  const w = cap.threats.find(d => d.type === 'worm');
+  assert.match(w.title, /WannaCry/);
+  assert.equal(w.sev, 'critical');
+});
+
 test('worm: the ordinary samples raise no worm detections', async () => {
-  const WT = new Set(['worm', 'eternalblue', 'doublepulsar', 'ms08067', 'dcomrpc', 'slammer', 'codered', 'nimda', 'iotbot', 'miraiscan', 'tftpexe']);
+  const WT = new Set(['worm', 'eternalblue', 'doublepulsar', 'ms08067', 'dcomrpc', 'slammer', 'codered', 'nimda', 'iotbot', 'miraiscan', 'tftpexe', 'wormscan', 'killswitch']);
   for (const f of ['attack_scenario.pcap', 'artex_ai_attack.pcap']) {
     const cap = await E.loadCapture(new Uint8Array(readFileSync(root + 'samples/' + f)), f);
     assert.ok(!cap.threats.some(d => WT.has(d.type)), f);
