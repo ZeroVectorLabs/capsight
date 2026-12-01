@@ -650,7 +650,10 @@ function detectThreats(cap) {
     summary: o.src + ' requested Kerberos service tickets for ' + o.spns.size + ' service accounts' + (o.rc4 ? ', asking for weak RC4 encryption' : '') + '. The tickets can be cracked offline to recover the accounts\' passwords.',
     details: [['Service principal names', [...o.spns].join('\n')], ['RC4 requested', o.rc4 ? o.rc4 + ' of ' + o.ev.length + ' requests' : 'No']], ev: o.ev });
 
-  // ---------- 18. Worms: exploit signatures and self-propagation ----------
+  // ---------- 18. Floods, RAT command channels, stealer tradecraft ----------
+  detectMalwareTraffic(cap, D, add);
+
+  // ---------- 19. Worms: exploit signatures and self-propagation ----------
   detectWorms(cap, D, add);
 
   // ---------- 19. Is the attacker an AI agent? ----------
@@ -660,6 +663,109 @@ function detectThreats(cap) {
   return D;
 }
 
+
+/* ===================== Floods, RATs and stealers ===================== */
+// HULK and similar HTTP floods: a burst of GETs, each with a fresh random query so no cache can absorb it,
+// usually with a rotating User-Agent and Referer taken from the tool's built-in lists.
+const HULK_REFERER = /^https?:\/\/(www\.google\.com\/\?q=|engadget\.search\.aol\.com\/search\?q=|www\.usatoday\.com\/search\/results\?q=|search\.yahoo\.com\/search\?p=|www\.bing\.com\/search\?q=)[A-Z]+$/i;
+// services that tell a host its own public address; stealers and RATs ask them right after they start
+const IP_LOOKUP = /(^|\.)(api\.ipify\.org|api64\.ipify\.org|ipinfo\.io|ip-api\.com|ipapi\.co|icanhazip\.com|ifconfig\.me|ifconfig\.co|checkip\.amazonaws\.com|checkip\.dyndns\.org|myexternalip\.com|wtfismyip\.com|ipwho\.is|ipwhois\.app|api\.my-ip\.io|ident\.me|ipecho\.net|myip\.wtf|freegeoip\.app|geoplugin\.net|ip\.seeip\.org|api\.db-ip\.com)\.?$/i;
+const SCRIPT_UA = /^(curl|wget|python-requests|python-urllib|Go-http-client|PowerShell|WindowsPowerShell|Wget|libcurl|okhttp|Java\/)/i;
+// public blockchain RPC endpoints: malware reads its current C2 address from a smart contract (EtherHiding)
+const CHAIN_RPC = /(^|\.)(drpc\.org|polygon-rpc\.com|publicnode\.com|bsc-dataseed\d*\.(binance\.org|defibit\.io|ninicoin\.io|bnbchain\.org)|data-seed-prebsc-[\w-]+\.bnbchain\.org|opbnb-[\w-]+\.bnbchain\.org|rpc\.ankr\.com|infura\.io|alchemy\.com|alchemyapi\.io|cloudflare-eth\.com|llamarpc\.com|api\.trongrid\.io|trongrid\.io|tronstack\.io|1rpc\.io|blastapi\.io|quiknode\.pro|getblock\.io|nodereal\.io|chainstack\.com|mainnet\.base\.org|arb1\.arbitrum\.io|api\.etherscan\.io|api\.bscscan\.com|api\.polygonscan\.com)\.?$/i;
+const COMMON_HOSTS = /(^|\.)(google|googleapis|gstatic|apple|icloud|microsoft|windows|windowsupdate|office|live|msftconnecttest|cloudflare|akamai(edge)?|amazonaws|mozilla|firefox|digicert|letsencrypt|ocsp\.[\w.-]+)\.(com|net|org)\.?$/i;
+// persistent services that legitimately keep a connection open with small periodic messages
+const KEEPALIVE_PORTS = new Set([22, 80, 443, 993, 995, 143, 110, 1883, 8883, 5222, 5223, 5228, 3389, 5938, 8443, 853]);
+
+function detectMalwareTraffic(cap, D, add) {
+  const pk = cap.pk, u8 = cap.u8;
+  const get = (m, k, init) => { let o = m.get(k); if (!o) { o = init(); m.set(k, o); } return o; };
+  // names each address was looked up as, to report C2 by name
+  const ipName = new Map();
+  for (const r of pk) { const s = r.s; if (s.dns && s.dns.qr && s.dns.qs && s.dns.qs[0]) (s.dns.ans || []).forEach(a => { if (a.type === 'A' || a.type === 'AAAA') ipName.set(a.val, s.dns.qs[0].name.replace(/\.$/, '')); }); if (s.sni && !ipName.has(s.dst)) ipName.set(s.dst, s.sni); }
+  const named = ip => ipName.has(ip) ? ipName.get(ip) + ' (' + ip + ')' : ip;
+
+  // ---- HTTP floods ----
+  const reqs = new Map();
+  for (const r of pk) { const h = r.s.http; if (!h || h.resp || !h.method) continue; const o = get(reqs, r.s.src + '→' + r.s.dst, () => ({ src: r.s.src, dst: r.s.dst, ev: [], uris: new Set(), uas: new Set(), refs: 0, rnd: 0, host: h.host })); o.ev.push(r.i); o.uris.add(h.uri); if (h.ua) o.uas.add(h.ua); if (HULK_REFERER.test(h.headers.referer || '')) o.refs++; if (/\?[A-Z]{3,12}=[A-Z]{3,12}$/.test(h.uri)) o.rnd++; }
+  for (const o of reqs.values()) {
+    const n = o.ev.length; if (n < 25) continue;
+    const t0 = pk[o.ev[0]].t, t1 = pk[o.ev[n - 1]].t, rate = n / Math.max(t1 - t0, 1);
+    const uniq = o.uris.size / n, hulk = o.rnd / n > 0.6 && (o.refs / n > 0.3 || o.uas.size >= 3);
+    // a browser loading a page also fires many unique requests quickly, but with one User-Agent, no random queries, and not for long
+    if (!(hulk || (rate >= 2 && uniq >= 0.8 && (o.uas.size >= 3 || o.rnd / n > 0.6)) || (n >= 300 && rate >= 20 && t1 - t0 >= 5))) continue;
+    add({ type: 'httpflood', title: (hulk ? 'HULK HTTP flood' : 'HTTP flood') + ' against ' + (o.host || o.dst), sev: 'high', stage: 'impact', tech: 'T1499.002', techName: 'Endpoint Denial of Service: Service Exhaustion Flood', src: o.src, dst: o.dst, dport: pk[o.ev[0]].s.dp, count: n,
+      summary: o.src + ' sent ' + n + ' HTTP requests to ' + (o.host || o.dst) + ' in ' + fmtDur(t1 - t0) + ' (' + rate.toFixed(1) + ' per second). ' + Math.round(uniq * 100) + '% of them asked for a different URL' + (o.rnd ? ', with a random query like "' + [...o.uris].find(u => /\?[A-Z]{3,12}=[A-Z]{3,12}$/.test(u)) + '" so no cache can answer them' : '') + (o.uas.size > 2 ? ', and the browser name changed ' + o.uas.size + ' times' : '') + '. ' + (hulk ? 'This is the pattern of the HULK denial-of-service tool.' : 'This is an application-layer flood meant to exhaust the web server.'),
+      details: [['Requests', n], ['Rate', rate.toFixed(1) + ' per second'], ['Different URLs', o.uris.size], ['Different User-Agents', o.uas.size], ['Search-engine Referers from HULK\'s list', o.refs], ['Example', [...o.uris].slice(0, 4).join('\n')]], ev: o.ev });
+  }
+
+  // ---- RAT command channels inside long-lived TCP connections ----
+  const ratStreams = new Set();
+  for (const st of cap.streams) {
+    if (st.l4 !== 'TCP' || st.pk.length < 6) continue;
+    let msgs = 0, framed = 0, sizes = new Map();
+    const cliT = [], cliEv = [];
+    for (const i of st.pk) {
+      const r = pk[i], s = r.s, n = s.pll; if (!n) continue;
+      msgs++;
+      const o = r.off + s.plo;
+      // XWorm: "<length in ASCII digits>\0<AES ciphertext of exactly that length>"
+      let d = 0, L = 0; while (d < 7 && d < n && u8[o + d] >= 0x30 && u8[o + d] <= 0x39) { L = L * 10 + u8[o + d] - 0x30; d++; }
+      if (d && u8[o + d] === 0 && L > 0 && L % 16 === 0 && n === d + 1 + L) framed++;
+      if (s.src === st.a) { cliT.push(r.t); cliEv.push(i); sizes.set(n, (sizes.get(n) || 0) + 1); }
+    }
+    if (framed >= 3 && framed / msgs >= 0.5) {
+      ratStreams.add(st.id);
+      const hb = [...sizes.entries()].sort((a, b) => b[1] - a[1])[0];
+      add({ type: 'xworm', title: 'XWorm RAT command channel to ' + named(st.b) + ':' + st.bp, sev: 'critical', stage: 'c2', tech: 'T1573.001', techName: 'Encrypted Channel: Symmetric Cryptography', src: st.a, dst: st.b, dport: st.bp, stream: st.id, count: framed,
+        summary: st.a + ' kept a connection open to ' + named(st.b) + ' on port ' + st.bp + ' for ' + fmtDur(st.t1 - st.t0) + ', exchanging ' + framed + ' messages in XWorm\'s format: the length in ASCII digits, a zero byte, then that many bytes of AES-encrypted data. ' + (hb && hb[1] >= 4 ? 'The client repeats a ' + hb[0] + '-byte message (its heartbeat) ' + hb[1] + ' times. ' : '') + 'XWorm is a remote-access trojan: the server can run commands, steal data and load more malware on ' + st.a + '.',
+        details: [['Server', named(st.b) + ':' + st.bp], ['Messages in XWorm format', framed + ' of ' + msgs], ['Connection length', fmtDur(st.t1 - st.t0)], ['Data', fmtBytes(st.ab) + ' sent, ' + fmtBytes(st.ba) + ' received']], ev: st.pk.slice(0, 400) });
+      continue;
+    }
+    // generic RAT heartbeat: one connection, small client messages at a steady rhythm, to an outside host on an unusual port
+    if (KEEPALIVE_PORTS.has(st.bp) || !isIp(st.b) || isPrivate(st.b) || cliT.length < 6 || st.t1 - st.t0 < 60) continue;
+    const gaps = []; for (let k = 1; k < cliT.length; k++) gaps.push(cliT[k] - cliT[k - 1]);
+    const big = gaps.filter(g => g >= 2);
+    if (big.length < 5) continue;
+    const mean = big.reduce((a, b) => a + b, 0) / big.length, sd = Math.sqrt(big.reduce((a, b) => a + (b - mean) ** 2, 0) / big.length), cv = sd / mean;
+    if (cv > 0.25 || mean > 900) continue;
+    ratStreams.add(st.id);
+    add({ type: 'rathb', title: 'Heartbeat on a long-lived connection to ' + named(st.b) + ':' + st.bp, sev: 'high', stage: 'c2', tech: 'T1095', techName: 'Non-Application Layer Protocol', src: st.a, dst: st.b, dport: st.bp, stream: st.id, count: big.length + 1,
+      summary: st.a + ' held one connection to ' + named(st.b) + ':' + st.bp + ' open for ' + fmtDur(st.t1 - st.t0) + ' and sent a small message every ~' + fmtDur(mean) + ' (jitter ' + (cv * 100).toFixed(0) + '%). Remote-access trojans such as AsyncRAT, njRAT, Remcos and Quasar keep their command channel alive exactly like this.',
+      details: [['Server', named(st.b) + ':' + st.bp], ['Interval', fmtDur(mean)], ['Jitter (CV)', (cv * 100).toFixed(1) + '%'], ['Connection length', fmtDur(st.t1 - st.t0)]], ev: cliEv.slice(0, 200) });
+  }
+
+  // ---- public-IP lookups and C2 addresses read from a blockchain ----
+  const look = new Map(), rpc = new Map(), names = new Map();   // per host: names contacted with times
+  for (const r of pk) {
+    const s = r.s;
+    const nm = (s.dns && !s.dns.qr && s.dns.qs && s.dns.qs[0] ? s.dns.qs[0].name : s.sni || (s.http && !s.http.resp ? s.http.host : '') || '').replace(/\.$/, '').replace(/:\d+$/, '').toLowerCase();
+    if (!nm) continue;
+    if (!(s.dns && !s.dns.qr)) { const m = get(names, s.src, () => new Map()); const e = get(m, nm, () => ({ t: r.t, n: 0, ip: s.dst })); e.n++; if (!e.ip) e.ip = s.dst; }
+    else get(get(names, s.src, () => new Map()), nm, () => ({ t: r.t, n: 0, ip: null }));
+    if (IP_LOOKUP.test(nm)) { const o = get(look, s.src, () => ({ name: nm, ua: '', ev: [] })); o.ev.push(r.i); if (s.http && s.http.ua) o.ua = s.http.ua; }
+    if (CHAIN_RPC.test(nm)) { const o = get(rpc, s.src, () => ({ names: new Set(), ev: [], t: r.t })); o.names.add(nm); o.ev.push(r.i); }
+  }
+  for (const [src, o] of look) {
+    const script = SCRIPT_UA.test(o.ua);
+    add({ type: 'iplookup', title: 'Public-IP lookup (' + o.name + ')' + (script ? ' by ' + o.ua.split('/')[0] : ''), sev: script ? 'medium' : 'low', stage: 'disc', tech: 'T1016', techName: 'System Network Configuration Discovery', src, dst: o.name, count: o.ev.length,
+      summary: src + ' asked ' + o.name + ' for its own public address' + (script ? ', using ' + o.ua + ' rather than a browser' : '') + '. Info-stealers and RATs do this as soon as they start, to tag the victim and pick a target country.', details: [['Service', o.name], ['Client', o.ua || '—']], ev: o.ev });
+  }
+  for (const [src, o] of rpc) {
+    // the C2: the busiest new name this host contacts in the two minutes after reading the chain
+    let best = null;
+    for (const [nm, e] of names.get(src) || []) { if (e.t < o.t - 1 || e.t > o.t + 120 || CHAIN_RPC.test(nm) || IP_LOOKUP.test(nm) || COMMON_HOSTS.test(nm) || !e.n) continue; if (!best || e.n > best.n) best = { nm, ...e }; }
+    add({ type: 'etherhiding', title: 'Blockchain lookup before contacting a new server (EtherHiding)', sev: best && best.n >= 2 ? 'high' : 'medium', stage: 'c2', tech: 'T1102.001', techName: 'Web Service: Dead Drop Resolver', src, dst: [...o.names][0], count: o.ev.length,
+      summary: src + ' called the blockchain RPC service ' + [...o.names].join(', ') + (best ? ' and right after started talking to ' + best.nm + ' (' + best.n + ' packets)' : '') + '. Malware such as ClearFake and recent macOS and Windows stealers keep their C2 address in a smart contract and read it this way, so it cannot be taken down.',
+      details: [['RPC service', [...o.names].join(', ')], ['Server contacted next', best ? best.nm + (best.ip ? ' (' + best.ip + ')' : '') : '—']], ev: o.ev });
+    if (best && best.n >= 2 && best.ip && !isPrivate(best.ip)) {
+      const ips = new Set(pk.filter(r => r.s.src === src && (r.s.sni || (r.s.http && r.s.http.host) || '').toLowerCase().replace(/:\d+$/, '') === best.nm).map(r => r.s.dst)); ips.add(best.ip);
+      const ev = pk.filter(r => (r.s.src === src && ips.has(r.s.dst)) || (r.s.dst === src && ips.has(r.s.src))).map(r => r.i);
+      add({ type: 'c2conn', title: 'Likely C2: ' + best.nm, sev: 'high', stage: 'c2', tech: 'T1071.001', techName: 'Application Layer Protocol: Web Protocols', src, dst: best.ip, count: ev.length,
+        summary: src + ' kept connecting to ' + best.nm + ' (' + [...ips].join(', ') + ') right after reading the blockchain' + (look.has(src) ? ' and checking its public address' : '') + '. In stealer infections this is the server that receives the stolen data and sends commands.', details: [['Server', best.nm], ['Addresses', [...ips].join(', ')], ['Packets', ev.length]], ev: ev.slice(0, 300) });
+    }
+  }
+}
 
 /* ===================== Worms ===================== */
 // A worm is an exploit that copies itself: a host is broken into, then it attacks others the same way.
@@ -1062,7 +1168,7 @@ function buildAttackFlow(cap, D) {
   const actor = (id, kind) => { if (!id) return; let a = actors.get(id); if (!a) { a = { id, roles: new Set(), first: Infinity, sev: 0 }; actors.set(id, a); } if (kind) a.roles.add(kind); return a; };
   const steps = [];
   const c2s = new Set();
-  D.forEach(d => { if (['beacon', 'shell', 'badport', 'exfil'].includes(d.type) && isIp(d.dst) && !isPrivate(d.dst)) c2s.add(d.dst); });
+  D.forEach(d => { if (['beacon', 'shell', 'badport', 'exfil', 'xworm', 'rathb', 'c2conn'].includes(d.type) && isIp(d.dst) && !isPrivate(d.dst)) c2s.add(d.dst); });
   const malSrc = new Set(D.filter(d => d.type === 'download' && isIp(d.dst) && !isPrivate(d.dst) && !c2s.has(d.dst)).map(d => d.dst));
   for (const d of D) {
     if (d.type === 'cleartext' && SEV_RANK[d.sev] < 3) { /* still include */ }
@@ -1085,9 +1191,11 @@ function buildAttackFlow(cap, D) {
     else if (id === 'LAN hosts') a.role = 'Internal network';
     else if (!mac && !isIp(id)) a.role = 'External domain';
     else if (!priv && asSrc.length) a.role = D.some(d => d.src === id && ((d.type === 'ai' && d.ai.sure) || d.type === 'aiframework')) ? 'AI-driven attacker' : 'Attacker';
-    else if (priv && asSrc.some(s => s.d.type === 'worm' || (WORM_TYPES.has(s.d.type) && !s.d.infects))) a.role = 'Worm-infected host';
+    else if (priv && asSrc.some(s => ['worm', 'wormscan', 'killswitch', 'miraiscan'].includes(s.d.type) || (['slammer', 'codered', 'nimda'].includes(s.d.type) && !s.d.infects))) a.role = 'Worm-infected host';
+    else if (asSrc.some(s => WORM_TYPES.has(s.d.type))) a.role = 'Attacker';
     else if (priv && asDst.some(s => s.d.infects)) a.role = 'Compromised host';
-    else if (priv && asSrc.some(s => ['lateral', 'beacon', 'shell', 'exfil', 'dnstunnel', 'sweep', 'hscan'].includes(s.d.type)) || (asSrc.some(s => s.d.type === 'download') && asSrc.length > 1 && asSrc.some(s => s.d.type !== 'download' && s.d.type !== 'cleartext'))) a.role = 'Compromised host';
+    else if (asSrc.some(s => s.d.type === 'httpflood')) a.role = 'Attacker';
+    else if (priv && asSrc.some(s => ['lateral', 'beacon', 'shell', 'exfil', 'dnstunnel', 'sweep', 'hscan', 'xworm', 'rathb', 'c2conn', 'etherhiding'].includes(s.d.type)) || (asSrc.some(s => s.d.type === 'download') && asSrc.length > 1 && asSrc.some(s => s.d.type !== 'download' && s.d.type !== 'cleartext'))) a.role = 'Compromised host';
     else if (priv && asSrc.some(s => s.d.type === 'download')) a.role = 'At-risk host';
     else if (priv && asSrc.some(s => s.d.type === 'arpspoof')) a.role = 'Rogue insider';
     else if (asDst.length && priv) a.role = 'Victim';
@@ -1104,7 +1212,8 @@ function buildAttackFlow(cap, D) {
   const c2 = lanes.filter(l => l.role === 'C2 server').map(l => l.id);
   let story = '';
   const seen = stages.filter(s => s.n);
-  if (att.length) story += 'Activity from ' + (aiAtt.length === att.length ? 'AI-driven ' : '') + 'external attacker' + (att.length > 1 ? 's ' : ' ') + att.join(', ') + ' ';
+  const inside = att.length && att.every(id => isIp(id) && isPrivate(id));
+  if (att.length) story += 'Activity from ' + (aiAtt.length === att.length ? 'AI-driven ' : '') + (inside ? 'internal' : 'external') + ' attacker' + (att.length > 1 ? 's ' : ' ') + att.join(', ') + ' ';
   if (seen.length) story += (att.length ? 'spans ' : 'Activity spans ') + seen.length + ' ATT&CK tactic' + (seen.length > 1 ? 's' : '') + ' (' + seen.map(s => s.name).join(' → ') + ').';
   if (comp.length) story += ' ' + comp.join(', ') + (comp.length > 1 ? ' appear' : ' appears') + ' compromised';
   if (comp.length && c2.length) story += ' and talks to C2 ' + c2.join(', ');

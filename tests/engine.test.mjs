@@ -150,8 +150,31 @@ test('worm: WannaCry with no exploit in the capture is still flagged', async () 
   assert.equal(w.sev, 'critical');
 });
 
+const mal = async f => E.loadCapture(new Uint8Array(readFileSync(root + 'samples/malware/' + f)), f);
+test('HTTP flood: HULK', async () => {
+  const cap = await mal('http_flood_hulk.pcap');
+  const d = cap.threats.find(x => x.type === 'httpflood');
+  assert.ok(d && /HULK/.test(d.title) && d.count === 60 && d.stage === 'impact');
+  assert.equal(roleOf(cap, '203.0.113.77'), 'Attacker');
+});
+test('RAT: XWorm command channel', async () => {
+  const cap = await mal('rat_xworm_style.pcap');
+  const d = cap.threats.find(x => x.type === 'xworm');
+  assert.ok(d && d.sev === 'critical' && d.dport === 7000 && /update-node\.example\.test/.test(d.title));
+  assert.equal(roleOf(cap, '10.50.0.23'), 'Compromised host');
+  assert.equal(roleOf(cap, '198.51.100.60'), 'C2 server');
+});
+test('Stealer: EtherHiding, public-IP check and the C2', async () => {
+  const cap = await mal('stealer_etherhiding.pcap');
+  const types = new Set(cap.threats.map(x => x.type));
+  for (const t of ['etherhiding', 'iplookup', 'c2conn']) assert.ok(types.has(t), 'missing ' + t);
+  assert.ok(cap.threats.find(x => x.type === 'c2conn').title.includes('panel-77.example.test'));
+  assert.equal(roleOf(cap, '198.51.100.88'), 'C2 server');
+  assert.equal(roleOf(cap, '10.60.0.42'), 'Compromised host');
+});
+
 test('worm: the ordinary samples raise no worm detections', async () => {
-  const WT = new Set(['worm', 'eternalblue', 'doublepulsar', 'ms08067', 'dcomrpc', 'slammer', 'codered', 'nimda', 'iotbot', 'miraiscan', 'tftpexe', 'wormscan', 'killswitch']);
+  const WT = new Set(['worm', 'eternalblue', 'doublepulsar', 'ms08067', 'dcomrpc', 'slammer', 'codered', 'nimda', 'iotbot', 'miraiscan', 'tftpexe', 'wormscan', 'killswitch', 'httpflood', 'xworm', 'rathb', 'etherhiding', 'c2conn', 'iplookup']);
   for (const f of ['attack_scenario.pcap', 'artex_ai_attack.pcap']) {
     const cap = await E.loadCapture(new Uint8Array(readFileSync(root + 'samples/' + f)), f);
     assert.ok(!cap.threats.some(d => WT.has(d.type)), f);

@@ -278,12 +278,12 @@ No single sign proves that an AI is driving, because fast scripts share some of 
 | Initial access | SQL injection, XSS, path traversal, command injection, Log4Shell, Shellshock, Heartbleed, with signs of success read from the response | T1190 |
 | Web shells | A server-script file uploaded through the app and then driven with `?cmd=` requests, with the commands run | T1505.003 |
 | Credential access | SSH, FTP, RDP, SMB, database and web-login brute force; cleartext credentials (including LDAP simple binds); ARP spoofing; rogue DHCP; cloud tokens taken from the instance metadata service (Azure, AWS, Google Cloud); kerberoasting, with RC4 requests flagged | T1110, T1040, T1557, T1552.005, T1558.003 |
-| Discovery | Active Directory reconnaissance over LDAP (service accounts, admins, LAPS passwords, trusts) | T1087.002 |
+| Discovery | Active Directory reconnaissance over LDAP (service accounts, admins, LAPS passwords, trusts); public-IP lookups, as stealers and RATs make when they start | T1087.002, T1016 |
 | Execution | Interactive and reverse shells over TCP, with the commands issued | T1059.004 |
 | Lateral movement | Internal hosts probing other internal hosts on SMB, RDP, SSH, WinRM or VNC; worms exploiting their way from host to host (see [Worms](#worms)) | T1021, T1210 |
-| Command and control | Periodic beaconing, sessions on backdoor ports, tool and stager downloads, executables disguised as other file types, NXDOMAIN bursts (DGA), ICMP tunnels | T1071, T1571, T1105, T1036.008, T1568.002, T1095 |
+| Command and control | XWorm RAT command channels; RAT heartbeats on one long-lived connection; a blockchain RPC call followed by a new server (EtherHiding), with that server raised as likely C2; periodic beaconing, sessions on backdoor ports, tool and stager downloads, executables disguised as other file types, NXDOMAIN bursts (DGA), ICMP tunnels | T1071, T1571, T1105, T1036.008, T1568.002, T1095 |
 | Exfiltration | DNS tunnelling (with an estimate of the data encoded), large outbound transfers | T1048.003, T1041 |
-| Impact | SYN floods (including spoofed sources), ICMP floods, DHCP starvation | T1498, T1499 |
+| Impact | SYN floods (including spoofed sources), ICMP floods, HTTP floods such as HULK (random cache-busting URLs, rotating User-Agents), DHCP starvation | T1498, T1499, T1499.002 |
 
 Detection is heuristic. A clean result does not prove the traffic is benign, and every finding should be confirmed against its evidence packets.
 
@@ -324,6 +324,7 @@ npm run test:browser    # browser smoke test; needs `pip install playwright` and
 npm run sample          # regenerate samples/attack_scenario.pcap (needs scapy and Pillow)
 npm run sample:artex    # regenerate samples/artex_ai_attack.pcap (needs scapy)
 npm run sample:worms    # regenerate the worm captures in samples/worms/ (needs scapy)
+npm run sample:malware  # regenerate the flood, RAT and stealer captures in samples/malware/ (needs scapy)
 ```
 
 Edit files in `src/`, run `npm run build`, and commit the rebuilt `dist/capsight.html` together with your source changes. Every push to `main` that changes `dist/` redeploys the live site through `.github/workflows/pages.yml`. CI runs the tests and `python3 tools/build.py --check`, which fails if the committed bundle is stale.
@@ -349,10 +350,12 @@ fonts/            DM Sans and IBM Plex Mono (SIL Open Font License), embedded at
 samples/          attack_scenario.pcap
                   artex_ai_attack.pcap  an ARTEX-style AI-driven intrusion, built from public reporting
                   worms/          EternalBlue, Conficker, Blaster, Slammer, Code Red and Mirai-style worm captures
+                  malware/        HULK HTTP flood, XWorm-style RAT and an EtherHiding macOS stealer
 tools/
   build.py          bundles everything into dist/capsight.html
   gen_attack_pcap.py  generates the sample capture
   gen_worm_pcaps.py   generates the worm captures
+  gen_malware_pcaps.py  generates the flood, RAT and stealer captures
   screenshots.py    retakes the README screenshots and start-page images
 tests/
   engine.test.mjs   engine tests for Node's built-in test runner

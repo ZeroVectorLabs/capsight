@@ -76,6 +76,9 @@ async function reportModel(opts = {}) {
   const aiD = D.filter(d => d.type === 'ai' && d.ai.sure);
   if (aiD.length) actions.push('Treat this as an AI-driven attack: it moves at machine speed and will retry. Take down machine-readable maps of your apps (API specs, robots entries) that are not needed in public, require authentication on every endpoint, and alert on the signs listed under the AI detection.');
   if (D.some(d => d.type === 'imds')) actions.push('Revoke the cloud tokens the server took from the metadata service, rotate any storage keys listed with them, and limit what the server\'s managed identity can do.');
+  const floods = D.filter(d => d.type === 'httpflood');
+  if (floods.length) actions.push('Rate-limit requests per client on ' + listText(uniqList(floods.map(d => d.dst))) + ', put it behind a CDN or web application firewall that drops cache-busting floods, and block ' + listText(uniqList(floods.map(d => d.src))) + '.');
+  if (D.some(d => d.type === 'etherhiding')) actions.push('Block public blockchain RPC services on machines that have no reason to use them: malware reads its C2 address from them.');
   if (D.some(d => d.type === 'kerberoast')) actions.push('Change the passwords of the service accounts that were kerberoasted, and turn off RC4 for Kerberos.');
   if (D.some(d => d.type === 'webshell')) actions.push('Remove the web shell, close the upload path it came through, and check the web server for other new script files.');
   if (files.length) actions.push('Look up the SHA-256 of the ' + files.length + ' suspicious file' + (files.length > 1 ? 's' : '') + ' below in your threat-intel tools and remove them from the hosts that received them.');

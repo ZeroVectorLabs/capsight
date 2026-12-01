@@ -11,3 +11,4 @@ __pycache__/
 *.cap
 !samples/*.pcap
 !samples/worms/*.pcap
+!samples/malware/*.pcap

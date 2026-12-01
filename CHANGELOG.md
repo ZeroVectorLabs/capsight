@@ -2,6 +2,19 @@
 
 Notable changes to Capsight, newest first.
 
+## 4.2.0 (2026-12-01)
+
+Three captures that came back with no detections at all now do:
+
+- **HTTP floods**, such as HULK: a burst of GETs that each ask for a fresh random URL (`/?ABCD=EFG`) so no cache can absorb them, with rotating User-Agents and search-engine Referers from the tool's lists. Raised as **HULK HTTP flood** or **HTTP flood** (Impact, T1499.002), with the flooding host as the attacker.
+- **XWorm RAT command channels:** messages framed as the length in ASCII digits, a zero byte, then that much AES data, on one long-lived connection. Raised as critical with the C2 by name and port; the infected host is marked compromised and the server as C2.
+- **RAT heartbeats in general:** one connection held open to an outside host on an unusual port, with small client messages at a steady rhythm (AsyncRAT, njRAT, Remcos, Quasar and others).
+- **Stealer tradecraft:**
+  - **EtherHiding**: a call to a public blockchain RPC (drpc, Polygon, BNB Chain, Infura, Alchemy, TronGrid and others) followed by a new server. The server is raised as **Likely C2**.
+  - **Public-IP lookups** (ipify, ipinfo, ip-api and others), rated higher when made by curl, wget, Python or PowerShell.
+- A host that only fires off exploits (and is not shown spreading) is now labelled **Attacker** rather than worm-infected.
+- New samples in `samples/malware/` from `tools/gen_malware_pcaps.py` (`npm run sample:malware`).
+
 ## 4.1.1 (2026-12-01)
 
 - **Worms with no exploit in the capture.** A WannaCry-infected host that finds no vulnerable neighbour never sends the exploit, so 4.1.0 only reported a horizontal scan. Capsight now flags:
