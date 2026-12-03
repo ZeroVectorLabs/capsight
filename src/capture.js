@@ -1,7 +1,9 @@
 /* ===================== Capture page: record live traffic and keep captures in the browser ===================== */
 /* Browsers cannot read a network port, so recording is done by Capsight Capture (capture/capsight_capture.py),
    a small helper running on this computer at 127.0.0.1:47115. This page is its whole interface: it checks the
-   computer, picks the port, starts and stops, shows live counters, and saves finished captures in IndexedDB. */
+   computer, picks the port, starts and stops, shows live counters, and saves finished captures in IndexedDB.
+   While it records, the page pulls the growing file (/api/live) and runs the same detection engine on it, so
+   threats show up as they happen. Without the helper, a demo stream replays the sample capture the same way. */
 const CAP_PORT = 47115, CAP_API = 'http://127.0.0.1:' + CAP_PORT;
 const CAP_ZIP = 'https://zerovectorlabs.github.io/capsight/capsight-capture.zip';
 const CAP_SRC = 'https://github.com/ZeroVectorLabs/capsight/tree/main/capture';
@@ -77,7 +79,7 @@ function showCapturePage(on) {
     $('#modal').classList.remove('on'); untip(); scrollTo(0, 0);
     capExpire().then(capRenderLib); capRender(); capTick(true);
   } else {
-    clearTimeout(CP.timer);
+    clearTimeout(CP.timer); CP.demo = null;
     if (S.cap && !S.home) { showApp(true); route(S.view || 'overview'); } else showApp(false);
   }
 }
@@ -90,6 +92,7 @@ function leaveCapturePage() {
 async function capTick(full) {
   clearTimeout(CP.timer);
   if (!CP.on) return;
+  if (CP.demo) { capDemoTick(); return; }
   let ping = await capPing();
   CP.outdated = !!ping && parseInt(ping.version, 10) < 2;  // 1.x had its own page and a different API
   if (CP.outdated) ping = null;
@@ -125,7 +128,7 @@ function capRender() {
   const conn = $('#cp-conn');
   conn.className = 'cp-conn ' + (CP.helper ? 'ok' : '');
   conn.innerHTML = CP.helper ? `<i></i>Capsight Capture ${esc(CP.helper.version)} connected` : CP.outdated ? '<i></i>Old version of Capsight Capture found' : '<i></i>Looking for Capsight Capture…';
-  if (!CP.helper) { el.innerHTML = capSetupHtml(CP.outdated); return; }
+  if (!CP.helper) { el.innerHTML = capSetupHtml(CP.outdated); $('#cp-demo').onclick = capDemoStart; return; }
   if (!CP.state) { el.innerHTML = `<div class="card cp-card"><p class="cp-muted">${esc(CP.lastErr || 'Connecting…')}</p></div>`; return; }
   const s = CP.state.session;
   if (s && s.running) capRenderRun(el, s);
@@ -144,7 +147,9 @@ function capSetupHtml(outdated) {
         ${step('linux', '<b>Linux:</b> <code>pip install scapy</code>, then <code>sudo python3 capsight_capture.py</code>.')}
       </ul><span class="cp-muted">It needs Python 3 and keeps running in that window.</span></li>
       <li>This page connects on its own. If your browser asks to allow access to devices on your local network, allow it.</li>
-    </ol></div>`;
+    </ol>
+    <p class="cp-muted cp-bg">No internet on that computer? The download already contains scapy and psutil, so it installs offline. To keep it running without a window, start it with <code>--daemon</code>; to start it with the computer, run <code>sudo python3 capsight_capture.py --install-service</code> (Windows: an Administrator prompt, without sudo).</p></div>
+  <div class="card cp-card cp-demo"><div><h2>Try it without installing anything</h2><p class="cp-muted">Play the sample attack as if it were arriving live, at 6× speed. Capsight analyses it while it streams and raises each threat as soon as the traffic shows it.</p></div><button class="pbtn fill" id="cp-demo">Play demo stream</button></div>`;
 }
 function capRenderSetup(el, s) {
   const C = CP.state.capabilities, ifs = C.interfaces || [];
@@ -226,8 +231,12 @@ function capRenderRun(el, s) {
       <div class="cp-runhead"><span class="cp-rec"><i></i>Recording</span><span class="cp-muted" id="cp-on"></span><span class="sp"></span><button class="pbtn stop" id="cp-stop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>Stop and save</button></div>
       <div class="cp-stats"><div><small>Packets</small><b id="cp-p">0</b></div><div><small>Data</small><b id="cp-b">0 B</b></div><div><small>Rate</small><b id="cp-r">0</b></div><div><small>Time</small><b id="cp-t">0:00</b></div></div>
       <canvas id="cp-spark" height="70"></canvas>
-      <div class="cp-bars"><div><h3>Protocols</h3><div id="cp-pr"></div></div><div><h3>Busiest addresses</h3><div id="cp-tk"></div></div></div></div>`;
-    $('#cp-stop').onclick = async () => { $('#cp-stop').disabled = true; await capApi('/api/stop', {}).catch(e => toast(e.message)); capTick(false); };
+      <div class="cp-bars"><div><h3>Protocols</h3><div id="cp-pr"></div></div><div><h3>Busiest addresses</h3><div id="cp-tk"></div></div></div>
+      <div class="cp-live"><div class="cp-livehead"><h3>Live detections</h3><span class="cp-muted" id="cp-lvmeta">Analysing as packets arrive…</span></div>
+        <div class="cp-tacs" id="cp-tacs">${STAGES.map(st => `<span data-k="${st.k}" title="${esc(st.name + ': ' + TACTIC_HELP[st.k])}">${esc(st.name)}</span>`).join('')}</div>
+        <div id="cp-lv"><div class="cp-muted">Nothing suspicious yet.</div></div></div></div>`;
+    if (CP.demo) { $('.cp-rec').innerHTML = '<i></i>Streaming demo'; $('#cp-stop').lastChild.textContent = 'Stop'; }
+    $('#cp-stop').onclick = async () => { $('#cp-stop').disabled = true; if (CP.demo) { capDemoStop('Stopped'); return; } await capApi('/api/stop', {}).catch(e => toast(e.message)); capTick(false); };
   }
   const lim = s.limits || {};
   $('#cp-on').textContent = 'on ' + s.iface + (s.filter ? ' · ' + s.filter : '') + (lim.duration ? ' · stops after ' + lim.duration + ' s' : lim.count ? ' · stops after ' + fmtNum(lim.count) + ' packets' : lim.max_mb ? ' · stops at ' + lim.max_mb + ' MB' : '');
@@ -236,6 +245,97 @@ function capRenderRun(el, s) {
   const bars = (rows, f) => rows.length ? rows.map(([k, v]) => `<div class="cp-bar"><span title="${esc(k)}">${esc(k)}</span><i><u style="width:${Math.max(2, v / rows[0][1] * 100)}%"></u></i><em>${f(v)}</em></div>`).join('') : '<div class="cp-muted">Waiting for packets…</div>';
   $('#cp-pr').innerHTML = bars(s.protocols, fmtNum); $('#cp-tk').innerHTML = bars(s.talkers, fmtBytes);
   capDrawSpark();
+  if (!CP.demo && CP.helper && CP.helper.live) capLivePull(s);
+}
+
+/* ---------- live analysis: the detection engine on the capture as it grows ---------- */
+const LIVE_MAX = 32 << 20;  // past this the page stops re-analysing; the full analysis runs when the capture is opened
+function capLiveReset(name) { CP.live = { name, buf: new Uint8Array(0), at: 0, busy: false, seen: new Set(), D: [], t: 0, cost: 0, capped: false }; }
+// the end of the last complete packet record, so a half-written packet is never parsed
+function pcapComplete(u8) {
+  if (u8.length < 24) return 0;
+  const m = (u8[0] | (u8[1] << 8) | (u8[2] << 16) | (u8[3] << 24)) >>> 0, le = m === 0xa1b2c3d4 || m === 0xa1b23c4d, be = (u8[0] === 0xa1 && u8[1] === 0xb2);
+  if (!le && !be) return 0;
+  let p = 24;
+  while (p + 16 <= u8.length) { const n = le ? (u8[p + 8] | (u8[p + 9] << 8) | (u8[p + 10] << 16) | (u8[p + 11] << 24)) >>> 0 : ((u8[p + 8] << 24) | (u8[p + 9] << 16) | (u8[p + 10] << 8) | u8[p + 11]) >>> 0; if (p + 16 + n > u8.length) break; p += 16 + n; }
+  return p;
+}
+async function capLivePull(s) {
+  if (!CP.live || CP.live.name !== s.name) capLiveReset(s.name);
+  const L = CP.live, now = performance.now();
+  if (L.busy || L.capped || now - L.t < Math.max(2500, L.cost * 3)) return;
+  L.busy = true; L.t = now;
+  try {
+    const chunk = new Uint8Array(await capApi('/api/live?name=' + encodeURIComponent(s.name) + '&from=' + L.buf.length, null, true));
+    if (chunk.length) { const b = new Uint8Array(L.buf.length + chunk.length); b.set(L.buf); b.set(chunk, L.buf.length); L.buf = b; }
+    await capLiveAnalyze(L.buf.subarray(0, pcapComplete(L.buf)), s.name);
+  } catch (e) { /* the next tick tries again */ }
+  L.busy = false;
+}
+async function capLiveAnalyze(u8, name) {
+  const L = CP.live; if (!L || u8.length <= 24 || u8.length === L.at) return;
+  if (u8.length > LIVE_MAX) { L.capped = true; const m = $('#cp-lvmeta'); if (m) m.textContent = 'Live analysis paused at ' + fmtBytes(LIVE_MAX) + '; open the capture when it stops for the full picture.'; return; }
+  L.at = u8.length;
+  const t0 = performance.now();
+  let cap; try { cap = await loadCapture(u8.slice(), name); } catch (e) { return; }
+  L.cost = performance.now() - t0;
+  const D = cap.threats.slice().sort((a, b) => SEV_RANK[b.sev] - SEV_RANK[a.sev] || a.t0 - b.t0);
+  const key = d => d.type + '|' + d.src + '|' + d.dst + '|' + d.title.replace(/\d+/g, '#');
+  const fresh = D.filter(d => !L.seen.has(key(d)));
+  fresh.forEach(d => L.seen.add(key(d)));
+  L.D = D; L.pk = cap.pk.length;
+  capLiveRender(new Set(fresh.map(key)), key);
+  const loud = fresh.filter(d => SEV_RANK[d.sev] >= 3);
+  if (loud.length && CP.on) toast('Live: ' + loud[0].title + (loud.length > 1 ? ' (+' + (loud.length - 1) + ' more)' : ''));
+}
+function capLiveRender(fresh, key) {
+  const L = CP.live, el = $('#cp-lv'); if (!el || !L) return;
+  const meta = $('#cp-lvmeta'); if (meta) meta.textContent = 'Analysed ' + fmtNum(L.pk || 0) + ' packets · ' + L.D.length + ' detection' + (L.D.length === 1 ? '' : 's');
+  $$('#cp-tacs span').forEach(x => { const ds = L.D.filter(d => d.stage === x.dataset.k), w = ds.reduce((m, d) => Math.max(m, SEV_RANK[d.sev]), 0); x.className = w ? 'on s' + w : ''; x.dataset.n = ds.length || ''; });
+  el.innerHTML = L.D.length ? L.D.slice(0, 40).map(d => `<div class="cp-det ${fresh && fresh.has(key(d)) ? 'new' : ''}">${sevBadge(d.sev)}<b>${esc(d.title)}</b><span class="cp-muted mono">${esc(d.src)} → ${esc(d.dst)}</span><span class="tag">${esc(STAGES.find(x => x.k === d.stage).name)}</span></div>`).join('') + (L.D.length > 40 ? `<div class="cp-muted">and ${L.D.length - 40} more</div>` : '') : '<div class="cp-muted">Nothing suspicious yet.</div>';
+}
+
+/* ---------- demo stream: the sample capture replayed as if it were arriving now ---------- */
+const DEMO_SPEED = 6;
+async function capDemoStart() {
+  const b = $('#cp-demo'); if (b) b.disabled = true;
+  const bin = atob($('#demo-data').textContent.trim()), z = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) z[i] = bin.charCodeAt(i);
+  const u8 = await gunzip(z), recs = [];
+  for (const r of readPcap(u8)) { const d = dissect(u8.subarray(r.off, r.off + r.cap), r.lt, null); recs.push({ end: r.off + r.cap, t: r.t, len: r.len, proto: d.proto, src: d.src, dst: d.dst }); }
+  CP.demo = { u8, recs, i: 0, t0: recs[0].t, began: performance.now(), packets: 0, bytes: 0, protos: new Map(), talk: new Map(), rate: [], lastA: 0, done: null };
+  CP.spark = []; capLiveReset('capsight_demo_stream.pcap');
+  capTick(false);
+}
+function capDemoSnap() {
+  const G = CP.demo, el = (performance.now() - G.began) / 1000, simT = el * DEMO_SPEED;
+  while (G.i < G.recs.length && G.recs[G.i].t - G.t0 <= simT) { const r = G.recs[G.i++]; G.packets++; G.bytes += r.len; G.protos.set(r.proto, (G.protos.get(r.proto) || 0) + 1); if (r.src) G.talk.set(r.src, (G.talk.get(r.src) || 0) + r.len); if (r.dst) G.talk.set(r.dst, (G.talk.get(r.dst) || 0) + r.len); }
+  G.rate.push([el, G.packets]); G.rate = G.rate.filter(x => el - x[0] <= 3);
+  const dt = Math.max(0.5, el - G.rate[0][0]), top = (m, k) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, k);
+  return { running: !G.done, iface: 'demo stream (attack_scenario.pcap at ' + DEMO_SPEED + '× speed)', filter: '', name: 'capsight_demo_stream.pcap', packets: G.packets, bytes: G.bytes, elapsed: simT, pps: (G.packets - G.rate[0][1]) / dt, protocols: top(G.protos, 8), talkers: top(G.talk, 6), limits: {} };
+}
+function capDemoTick() {
+  const G = CP.demo, s = capDemoSnap(), el = $('#cp-main');
+  if (G.done) return;
+  $('#cp-conn').className = 'cp-conn ok'; $('#cp-conn').innerHTML = '<i></i>Demo stream, no helper needed';
+  capRenderRun(el, s);
+  if (G.i > 0 && performance.now() - G.lastA > Math.max(1800, (CP.live.cost || 0) * 2) && !CP.live.busy) {
+    G.lastA = performance.now(); CP.live.busy = true;
+    capLiveAnalyze(G.u8.subarray(0, G.recs[G.i - 1].end), s.name).finally(() => { if (CP.live) CP.live.busy = false; });
+  }
+  if (G.i >= G.recs.length) { capDemoStop('Demo finished'); return; }
+  CP.timer = setTimeout(capDemoTick, 500);
+}
+async function capDemoStop(why) {
+  const G = CP.demo; if (!G || G.done) return;
+  G.done = why; clearTimeout(CP.timer);
+  await capLiveAnalyze(G.u8.subarray(0, G.recs[Math.max(0, G.i - 1)].end), 'capsight_demo_stream.pcap').catch(() => {});
+  const n = CP.live ? CP.live.D.length : 0;
+  $('#cp-main').innerHTML = `<div class="card cp-card cp-done"><div class="cp-donehead"><span class="cp-badge ok">✓</span><div><b>${esc(why)}. ${fmtNum(G.packets)} packets, ${fmtBytes(G.bytes)} streamed.</b><span class="cp-muted">${n} detection${n === 1 ? '' : 's'} raised live. Open it for the attack flow, statistics and evidence.</span></div><span class="sp"></span>
+    <button class="pbtn fill sm" id="cp-dopen">Open in Capsight</button><button class="pbtn line sm" id="cp-dagain">Play again</button><button class="pbtn line sm" id="cp-dexit">Back to setup</button></div></div>`;
+  const part = G.u8.slice(0, G.recs[Math.max(0, G.i - 1)].end);
+  $('#cp-dopen').onclick = async () => { capHideQuiet(); CP.demo = null; await openFile(new File([part], G.i >= G.recs.length ? 'attack_scenario.pcap' : 'capsight_demo_stream.pcap')); };
+  $('#cp-dagain').onclick = () => { CP.demo = null; capDemoStart(); };
+  $('#cp-dexit').onclick = () => { CP.demo = null; CP.live = null; capTick(true); };
 }
 function capDrawSpark() {
   const c = $('#cp-spark'); if (!c) return;

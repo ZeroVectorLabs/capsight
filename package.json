@@ -1,6 +1,6 @@
 {
   "name": "capsight",
-  "version": "4.3.0",
+  "version": "5.0.0",
   "private": true,
   "license": "MIT",
   "description": "Browser-based PCAP visualizer with threat detection, attack-flow reconstruction and artifact extraction.",
@@ -11,7 +11,8 @@
     "sample": "python3 tools/gen_attack_pcap.py",
     "sample:artex": "python3 tools/gen_artex_pcap.py",
     "sample:worms": "python3 tools/gen_worm_pcaps.py",
-    "sample:malware": "cd tools && python3 gen_malware_pcaps.py"
+    "sample:malware": "cd tools && python3 gen_malware_pcaps.py",
+    "sample:stealers": "cd tools && python3 gen_stealer_pcaps.py"
   },
   "engines": {
     "node": ">=20"

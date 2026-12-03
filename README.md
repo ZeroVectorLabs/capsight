@@ -39,6 +39,7 @@
 - [Quick start](#quick-start)
 - [Features](#features)
   - [Overview](#overview)
+  - [Statistics](#statistics)
   - [Threats and attack flow](#threats-and-attack-flow)
   - [Network map](#network-map)
   - [Packets](#packets)
@@ -89,6 +90,10 @@ Headline numbers (packets, data, duration, throughput, hosts, flows), stacked tr
 The **capture strip** under the header shows the whole capture at a glance, one column per moment coloured by its busiest protocol, with red markers for attack steps. Drag across it (or across the traffic chart) to focus every view on that time window.
 
 <p align="center"><img src="docs/screenshots/overview-light.png" alt="Overview in the light theme" width="820"></p>
+
+### Statistics
+
+More numbers about the capture, all following the filters: encrypted share, internet share, average packet, DNS queries and failures, TLS handshakes and unanswered connections, then two **spider (radar) charts**. **Attack tactics** plots the detections per MITRE ATT&amp;CK tactic, each point coloured by its worst severity, next to a plain-words explanation of every tactic seen and the techniques behind it (click one to see those detections). **Traffic profile** puts seven real percentages on one chart (encrypted, internet, uploading, UDP, small packets, unanswered connections, failed lookups), so an odd capture stands out at a glance. Below: where the bytes went (inside, out, in), IP versions and transports, a host-by-time activity heatmap, connection length and size, DNS record types and answers, TLS versions and ALPN, and HTTP methods, response classes and User-Agents, with script and attack-tool clients highlighted.
 
 ### Threats and attack flow
 
@@ -149,7 +154,7 @@ Click **Report** in the top bar to download a write-up of the capture as a **PDF
 
 ### Capture live traffic
 
-Click **Capture live traffic** on the start page, or **Capture** in the top bar, to open the Capture page. Browsers can’t read network ports, so recording is done by **Capsight Capture**, a small open-source helper in [`capture/`](capture/) that runs on your computer in the background ([download](https://zerovectorlabs.github.io/capsight/capsight-capture.zip)); the page shows how to start it and connects on its own. From the page you see what your computer can capture, pick the network port from a drop-down list, set an optional filter and stop condition, and watch live counters and a traffic graph. Finished captures are saved in your browser under **Saved captures**, where you can open, download or delete them; they’re removed after the number of days you choose. On a Mac, run `bash "Capsight Capture.command"` in Terminal; on Windows, install [Npcap](https://npcap.com) and double-click `Capsight Capture.bat`; on Linux, `sudo python3 capsight_capture.py`. See [capture/README.md](capture/README.md).
+Click **Capture live traffic** on the start page, or **Capture** in the top bar, to open the Capture page. Browsers can’t read network ports, so recording is done by **Capsight Capture**, a small open-source helper in [`capture/`](capture/) that runs on your computer in the background ([download](https://zerovectorlabs.github.io/capsight/capsight-capture.zip)); the page shows how to start it and connects on its own. From the page you see what your computer can capture, pick the network port from a drop-down list, set an optional filter and stop condition, and watch live counters and a traffic graph. Finished captures are saved in your browser under **Saved captures**, where you can open, download or delete them; they’re removed after the number of days you choose. On a Mac, run `bash "Capsight Capture.command"` in Terminal; on Windows, install [Npcap](https://npcap.com) and double-click `Capsight Capture.bat`; on Linux, `sudo python3 capsight_capture.py`. While it records, the page pulls the growing file from the helper and runs the same detection engine on it, so **detections appear live**, with the ATT&amp;CK tactics lighting up as they are reached. No helper? **Play demo stream** replays the sample attack as if it were arriving now, at 6× speed, with live detections. The helper can also **run in the background** (`--daemon`) or **start with the computer** as a service (`sudo python3 capsight_capture.py --install-service`: systemd, launchd or Task Scheduler), and the download includes scapy and psutil, so it **installs with no internet**. See [capture/README.md](capture/README.md).
 
 ## How to work with it
 
@@ -228,6 +233,22 @@ Open it with **Choose a capture file**. Regenerate it with `npm run sample:artex
 
 ## Detections
 
+### Info-stealers
+
+An info-stealer runs once, reads the passwords, cookies, autofill, crypto wallets and chat sessions saved on the computer, and sends them out. Each step leaves a mark on the wire, and Capsight ties them together into one **Info-stealer infection** per host, told tactic by tactic in plain words (what the malware did, the ATT&amp;CK technique, and what that tactic means):
+
+| What is seen | Families | ATT&amp;CK |
+|---|---|---|
+| Check-in to the stealer's panel: Lumma's `act=` form, Raccoon's `machineId\|user&configId`, the `hwid`/`build` form of Vidar and StealC, Amadey's `id=&vs=&sd=` beacon, TrickBot's `/<group>/<computer>_W<build>.<id>/<command>` URLs, curl posting to AMOS-style `/joinsystem` or `/contact` | Lumma, Raccoon, Vidar, StealC, Amadey, TrickBot, AMOS/Poseidon/Banshee | T1071.001 |
+| The Firefox and SQLite DLLs (`nss3`, `mozglue`, `freebl3`, `softokn3`, `sqlite3`…) downloaded to decrypt browser databases | Vidar, StealC, Mars | T1555.003 |
+| An upload holding a stealer log: a zip or form whose files are named `Passwords.txt`, `Cookies/…`, `Autofill`, `Wallets/MetaMask`, `tdata`, `information.txt`… (the file list is shown), or a victim report with user and computer name | Most stealers | T1041, T1539, T1555.003, T1560 |
+| Stolen data emailed out (subject `PW_user/PC`, a report with `User Name:`, `Computer Name:`, `OSFullName:`) or uploaded over FTP as `PW_…`, `KL_…`, `SC_…` files | Agent Tesla, Snake Keylogger, 404 Keylogger | T1048.003, T1056.001 |
+| A WCF `net.tcp://` session to an internet server, with RedLine's `Entity/Id` contract | RedLine, META | T1071 |
+| Uploads to a Telegram bot, a Discord webhook or an anonymous file-sharing site | Many Python and .NET stealers | T1567, T1567.002 |
+| A C2 address read from a blockchain (EtherHiding), then that C2 after a scripted public-IP check: raised as a *likely* infection, since the upload itself is encrypted | macOS and ClearFake-delivered stealers | T1102.001, T1016 |
+
+The verdict says what to do: change every saved password from a clean device, sign out all sessions (stolen cookies get past 2FA), revoke tokens, move crypto funds, and reinstall. Synthetic captures of each pattern are in [`samples/stealers/`](samples/stealers) (`npm run sample:stealers`); checked for false positives against about a hundred public captures of ordinary traffic. It also picked up a real TrickBot victim profile upload in one of the public EternalSafety test captures.
+
 ### Worms
 
 A worm is an exploit that copies itself: a host is broken into, then attacks others the same way. Capsight recognises the classic worm exploits by what they put on the wire, and raises **Worm spreading** when it sees the chain itself: a host that was exploited and then exploits or sweeps other hosts with the same weapon, or one host exploiting several. Spreading hosts are labelled **Worm-infected host** across the app and the report, and the hosts they broke into **Compromised host**.
@@ -277,6 +298,7 @@ No single sign proves that an AI is driving, because fast scripts share some of 
 | Reconnaissance | SYN, NULL, FIN, Xmas and UDP port scans (with open ports found), horizontal scans, ping and ARP sweeps, attack-tool user agents, forced browsing | T1595, T1046, T1018 |
 | Initial access | SQL injection, XSS, path traversal, command injection, Log4Shell, Shellshock, Heartbleed, with signs of success read from the response | T1190 |
 | Web shells | A server-script file uploaded through the app and then driven with `?cmd=` requests, with the commands run | T1505.003 |
+| Info-stealers | Panel check-ins, browser-decryption DLLs, uploads of stolen passwords, cookies and wallets, email and FTP exfiltration, RedLine WCF channels, Telegram, Discord and file-sharing drops, tied into one infection per host (see [Info-stealers](#info-stealers)) | T1555, T1539, T1041, T1048.003, T1567 |
 | Credential access | SSH, FTP, RDP, SMB, database and web-login brute force; cleartext credentials (including LDAP simple binds); ARP spoofing; rogue DHCP; cloud tokens taken from the instance metadata service (Azure, AWS, Google Cloud); kerberoasting, with RC4 requests flagged | T1110, T1040, T1557, T1552.005, T1558.003 |
 | Discovery | Active Directory reconnaissance over LDAP (service accounts, admins, LAPS passwords, trusts); public-IP lookups, as stealers and RATs make when they start | T1087.002, T1016 |
 | Execution | Interactive and reverse shells over TCP, with the commands issued | T1059.004 |
@@ -325,6 +347,7 @@ npm run sample          # regenerate samples/attack_scenario.pcap (needs scapy a
 npm run sample:artex    # regenerate samples/artex_ai_attack.pcap (needs scapy)
 npm run sample:worms    # regenerate the worm captures in samples/worms/ (needs scapy)
 npm run sample:malware  # regenerate the flood, RAT and stealer captures in samples/malware/ (needs scapy)
+npm run sample:stealers # regenerate the info-stealer captures in samples/stealers/ (needs scapy)
 ```
 
 Edit files in `src/`, run `npm run build`, and commit the rebuilt `dist/capsight.html` together with your source changes. Every push to `main` that changes `dist/` redeploys the live site through `.github/workflows/pages.yml`. CI runs the tests and `python3 tools/build.py --check`, which fails if the committed bundle is stale.
@@ -337,11 +360,12 @@ src/
   analysis.js     streams, aggregation, threat detection, attack-flow model
   artifacts.js    TCP reassembly, file carving, credentials, indicators, host inventory
   ui.js           views, filters, packet inspector, threats
+  stats.js        Statistics view: radar charts, heatmap, distributions, tactic explanations
   graph.js        network map
   strip.js        capture strip and start-page preview
   art.js          Artifacts view
   report.js       findings report (PDF, web page, Word, Markdown)
-  capture.js      Capture page: drives the helper, saved captures in IndexedDB
+  capture.js      Capture page: drives the helper, live detections, demo stream, saved captures in IndexedDB
 capture/          Capsight Capture, the helper that records traffic to .pcap (Python, scapy)
   style.css       theme: black (dark) and soft blue (light), logo-coloured buttons
   shell.html      page template
@@ -351,11 +375,14 @@ samples/          attack_scenario.pcap
                   artex_ai_attack.pcap  an ARTEX-style AI-driven intrusion, built from public reporting
                   worms/          EternalBlue, Conficker, Blaster, Slammer, Code Red and Mirai-style worm captures
                   malware/        HULK HTTP flood, XWorm-style RAT and an EtherHiding macOS stealer
+                  stealers/       Vidar/StealC-style, Agent Tesla (email and FTP) and RedLine-style stealer captures
 tools/
   build.py          bundles everything into dist/capsight.html
   gen_attack_pcap.py  generates the sample capture
   gen_worm_pcaps.py   generates the worm captures
   gen_malware_pcaps.py  generates the flood, RAT and stealer captures
+  gen_stealer_pcaps.py  generates the info-stealer captures
+  fetch_capture_wheels.py  downloads scapy and psutil wheels into the helper zip, for offline installs
   screenshots.py    retakes the README screenshots and start-page images
 tests/
   engine.test.mjs   engine tests for Node's built-in test runner

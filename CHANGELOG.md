@@ -2,6 +2,24 @@
 
 Notable changes to Capsight, newest first.
 
+## 5.0.0 (2026-12-03)
+
+**Statistics**
+- A new **Statistics** tab: encrypted and internet share, packet sizes, DNS failures, TLS handshakes and unanswered connections, plus where the bytes went, IP versions and transports, a host-by-time heatmap, connection length and size, DNS record types and answers, TLS versions and ALPN, HTTP methods, responses and User-Agents.
+- Two **spider (radar) charts**: detections per ATT&CK tactic (coloured by worst severity) and a traffic profile of seven percentages.
+- **What the tactics mean here**: every tactic seen, explained in plain words with the techniques behind it.
+
+**Info-stealers**
+- Detects stealer check-ins (Lumma, Raccoon, Vidar, StealC, Amadey, TrickBot, AMOS-style), the DLLs Vidar and StealC download to decrypt browsers, uploads of stolen passwords, cookies and wallets (with the stolen file list), Agent Tesla and Snake Keylogger reports sent by email or FTP, RedLine's WCF channel, and drops to Telegram bots, Discord webhooks and file-sharing sites.
+- One **Info-stealer infection** verdict per host, told tactic by tactic, with what to do; EtherHiding plus its C2 is now raised as a *likely* infection. The findings report adds the response steps.
+- New samples in `samples/stealers/` (`npm run sample:stealers`).
+
+**Live capture**
+- **Live detections while recording**: the page pulls the growing capture from the helper (`/api/live`) and analyses it as it records; tactics light up as they are reached.
+- **Demo stream**: replay the sample attack at 6× speed with live detections, no helper needed.
+- Capsight Capture 2.1.0 can run **in the background** (`--daemon`, `--stop`) or **start with the computer** (`--install-service`, `--uninstall-service`, `--service-status`; systemd, launchd or Task Scheduler), and stops cleanly when the service manager ends it.
+- **Offline install**: the helper download includes scapy and psutil wheels; the helper unpacks scapy next to itself if it is missing, or run `--install-deps`. No internet needed.
+
 ## 4.3.0 (2026-12-01)
 
 - **Upload to VirusTotal** in Artifacts. Select a file and press the button: the dialog offers a hash lookup first (no upload needed if VirusTotal already knows the file), warns that uploads are public and permanent (more strongly for documents, data and images), then saves the file and opens VirusTotal's upload page in a new tab so you can drop it there. Executables and scripts are saved inside a .zip, which VirusTotal unpacks and scans. Capsight still sends nothing itself: VirusTotal's API needs a private key and does not accept requests from web pages.
