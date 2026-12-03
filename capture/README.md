@@ -60,14 +60,40 @@ it once: click **Done**, open **System Settings → Privacy & Security**, scroll
 **Windows:** install [Npcap](https://npcap.com) first, then double-click `Capsight Capture.bat`
 and allow it to run as administrator.
 
+**No internet on that computer?** The zip already contains scapy and psutil in `wheels/`. The helper
+unpacks scapy next to itself the first time it runs, so nothing is downloaded; or install both with
+`python3 capsight_capture.py --install-deps` (uses `pip --no-index`). Only Npcap on Windows has to be
+installed separately, because its licence doesn't allow bundling it.
+
 **Linux, or from a terminal anywhere:**
 
 ```bash
-python3 -m pip install scapy
+python3 -m pip install scapy               # or, offline: python3 capsight_capture.py --install-deps
 sudo python3 capsight_capture.py          # runs in the background; use Capsight's Capture page
 sudo python3 capsight_capture.py --cli    # terminal only
 python3 capsight_capture.py --check       # just check what this computer can do
 ```
+
+### Keep it running in the background
+
+```bash
+sudo python3 capsight_capture.py --daemon            # detach from the terminal; log and pid file go to ~/Captures
+sudo python3 capsight_capture.py --stop              # stop it
+sudo python3 capsight_capture.py --install-service   # start it with the computer, with the rights to capture
+sudo python3 capsight_capture.py --service-status    # installed? answering?
+sudo python3 capsight_capture.py --uninstall-service
+```
+
+The service is a systemd unit on Linux (`capsight-capture`, logs in `journalctl -u capsight-capture`), a
+LaunchDaemon on macOS (log in `/var/log/capsight-capture.log`) and a Task Scheduler task that runs as
+SYSTEM at startup on Windows (use an Administrator prompt instead of `sudo`). Captures stay owned by you
+and are saved in your `~/Captures`. Capsight's Capture page finds it the same way.
+
+### Live detections
+
+While a capture records, Capsight's page asks the helper for the new part of the file (`/api/live`) and
+runs its detection engine on it, so threats show up while they happen. Nothing leaves your computer: the
+helper only answers Capsight's page, and the analysis runs in the page.
 
 ### Terminal options
 
@@ -83,12 +109,15 @@ python3 capsight_capture.py --check       # just check what this computer can do
 | `-o ~/Desktop/pcaps` | Save folder |
 | `--port 47115` | Port to listen on (Capsight looks for 47115) |
 | `--no-browser` | Don't open Capsight when it starts |
+| `--daemon` / `--stop` | Keep running without the terminal window / stop it |
+| `--install-service` / `--uninstall-service` / `--service-status` | Start with the computer (needs sudo or Administrator) |
+| `--install-deps` | Install scapy and psutil from the bundled `wheels/`, no internet |
 
 Example: `sudo python3 capsight_capture.py -i en0 -f "port 53" -d 30` records 30 seconds of DNS on `en0`.
 
 ## Requirements
 
-- Python 3.8 or newer and [scapy](https://scapy.net) (`pip install scapy`; `psutil` is optional and adds link speed and traffic counters)
+- Python 3.8 or newer and [scapy](https://scapy.net), included in the download (`psutil`, also included, is optional and adds link speed and traffic counters)
 - Admin rights to capture: `sudo` on macOS and Linux, Administrator plus Npcap on Windows
 - Capture filters use libpcap (built into macOS; `sudo apt install libpcap0.8` on Linux; Npcap on Windows). Without it you can still record everything.
 

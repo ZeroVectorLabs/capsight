@@ -164,6 +164,19 @@ const STAGES = [
   { k: 'exfil', name: 'Exfiltration', ta: 'TA0010' },
   { k: 'impact', name: 'Impact', ta: 'TA0040' },
 ];
+// what each ATT&CK tactic means, in plain words, for people who don't live in the framework
+const TACTIC_HELP = {
+  recon: 'Looking for targets before attacking: sweeping for live hosts, open ports and running services.',
+  resource: 'Preparing what the attack needs: servers, tools, accounts or AI services to run it.',
+  access: 'Getting the first foothold: exploiting a public service, a malicious link or stolen logins.',
+  exec: 'Running the attacker\'s code on the victim: a downloaded program, a script or a web shell.',
+  cred: 'Stealing user names, passwords, cookies and tokens, so the attacker can log in as someone else.',
+  disc: 'Learning about the victim from the inside: its name, public address, users and what else is reachable.',
+  lateral: 'Moving from the first compromised machine to others on the network.',
+  c2: 'Keeping a remote channel open to the compromised host, to send it commands and receive data.',
+  exfil: 'Taking stolen data out of the network: uploads, email, FTP or a web service.',
+  impact: 'Disrupting or destroying: floods that take services down, wipers and ransomware.',
+};
 const SEV_RANK = { critical: 4, high: 3, medium: 2, low: 1 };
 const AUTH_PORTS = { 21: 'FTP', 22: 'SSH', 23: 'Telnet', 25: 'SMTP', 110: 'POP3', 143: 'IMAP', 389: 'LDAP', 445: 'SMB', 1433: 'MSSQL', 3306: 'MySQL', 3389: 'RDP', 5432: 'PostgreSQL', 5900: 'VNC', 5985: 'WinRM', 6379: 'Redis' };
 const ADMIN_PORTS = { 22: 'SSH', 23: 'Telnet', 135: 'MSRPC', 139: 'NetBIOS', 445: 'SMB', 3389: 'RDP', 5985: 'WinRM', 5986: 'WinRM', 5900: 'VNC' };
@@ -653,6 +666,9 @@ function detectThreats(cap) {
   // ---------- 18. Floods, RAT command channels, stealer tradecraft ----------
   detectMalwareTraffic(cap, D, add);
 
+  // ---------- 18b. Info-stealers: check-ins, browser-decryption DLLs, stolen-data uploads, email/FTP reports ----------
+  detectStealers(cap, D, add);
+
   // ---------- 19. Worms: exploit signatures and self-propagation ----------
   detectWorms(cap, D, add);
 
@@ -764,6 +780,215 @@ function detectMalwareTraffic(cap, D, add) {
       add({ type: 'c2conn', title: 'Likely C2: ' + best.nm, sev: 'high', stage: 'c2', tech: 'T1071.001', techName: 'Application Layer Protocol: Web Protocols', src, dst: best.ip, count: ev.length,
         summary: src + ' kept connecting to ' + best.nm + ' (' + [...ips].join(', ') + ') right after reading the blockchain' + (look.has(src) ? ' and checking its public address' : '') + '. In stealer infections this is the server that receives the stolen data and sends commands.', details: [['Server', best.nm], ['Addresses', [...ips].join(', ')], ['Packets', ev.length]], ev: ev.slice(0, 300) });
     }
+  }
+}
+
+/* ===================== Info-stealers ===================== */
+// An info-stealer runs once on a victim, reads saved browser passwords, cookies, autofill, crypto wallets and
+// chat sessions, packs them up and sends them out. On the wire each step leaves a mark: a check-in to the
+// panel, the DLLs some families download to decrypt browser data, the stolen files themselves (often a zip
+// whose file names give it away), or a report mailed or uploaded over FTP. The verdict ties these to the host.
+const STEALER_DLLS = /\/(sqlite3|freebl3|mozglue|msvcp140|nss3|softokn3|vcruntime140)\.dll(\?|$)/i;
+const STEALER_LOOT = /(^|[\\/_ -])(all ?)?(passwords?|passwd|cookies?|autofills?|credit ?cards?|cc|cards|wallets?|system ?info(rmation)?|information|user ?information|login ?data|local ?state|web ?data|tokens?|discord|telegram|tdata|steam|filezilla|keychain|login\.keychain-db|metamask|exodus|electrum|wallet\.dat|seed ?phrases?|grabber|browsers?|history|screen(shot)?)([\\/_ .-]|$)/i;
+const STEALER_LOOT_STRONG = /(passwords?|cookies?|autofills?|credit ?cards?|wallets?|login ?data|local ?state|tdata|keychain|metamask|exodus|electrum|wallet\.dat|seed ?phrases?|grabber)/i;
+const STEALER_REPORT = /\b(user ?name|username)\s*:[^\n]{1,80}\n[\s\S]{0,200}\b(computer ?name|pc ?name|machine ?name|hostname)\s*:|\bosfullname\s*:|\b(hwid|machineid)\s*:\s*[\w-]{6,}|snake keylogger|\brecovered (passwords|accounts)\b/i;
+const AGENTTESLA_NAME = /^(PW|KL|SC|CO|CL|CK)_[^\s/\\]+?[-_][^\s/\\]+/;
+const FILE_SHARE = /(^|\.)(transfer\.sh|gofile\.io|file\.io|anonfiles\.com|catbox\.moe|litterbox\.catbox\.moe|0x0\.st|tmpfiles\.org|bashupload\.com|temp\.sh|pixeldrain\.com|ufile\.io|filebin\.net|send\.cm|bayfiles\.com|oshi\.at|uguu\.se|files\.fm|tempsend\.com|filetransfer\.io)\.?$/i;
+
+function zipNames(b) {
+  const names = [];
+  for (let p = 0; p < b.length - 46 && names.length < 400; p++) {
+    if (b[p] !== 0x50 || b[p + 1] !== 0x4b) continue;
+    if (b[p + 2] === 3 && b[p + 3] === 4) { const n = b[p + 26] | (b[p + 27] << 8), x = b[p + 28] | (b[p + 29] << 8); if (n > 0 && n < 400 && p + 30 + n <= b.length) { names.push(latin(b, p + 30, p + 30 + n, 400)); p += 29 + n + x; } }
+    else if (b[p + 2] === 1 && b[p + 3] === 2) { const n = b[p + 28] | (b[p + 29] << 8); if (n > 0 && n < 400 && p + 46 + n <= b.length) names.push(latin(b, p + 46, p + 46 + n, 400)); }
+  }
+  return [...new Set(names.filter(n => /^[\x20-\x7e -ÿ]+$/.test(n)))];
+}
+function lootOf(names) {
+  const hit = names.filter(n => STEALER_LOOT.test(n.split(/[\\/]/).pop()) || STEALER_LOOT.test(n));
+  const strong = hit.filter(n => STEALER_LOOT_STRONG.test(n));
+  return { hit, strong };
+}
+
+function detectStealers(cap, D, add) {
+  const pk = cap.pk;
+  const get = (m, k, init) => { let o = m.get(k); if (!o) { o = init(); m.set(k, o); } return o; };
+  const ipName = new Map();
+  for (const r of pk) { const s = r.s; if (s.dns && s.dns.qr && s.dns.qs && s.dns.qs[0]) (s.dns.ans || []).forEach(a => { if (a.type === 'A' || a.type === 'AAAA') ipName.set(a.val, s.dns.qs[0].name.replace(/\.$/, '')); }); if (s.sni && !ipName.has(s.dst)) ipName.set(s.dst, s.sni); }
+  const named = (ip, host) => (host || ipName.get(ip)) ? (host || ipName.get(ip)).replace(/:\d+$/, '') + ' (' + ip + ')' : ip;
+  const hosts = new Map();   // victim → { steps: [{tactic, tech, techName, text, ev}], fam: Set, strong, ev }
+  const victim = ip => get(hosts, ip, () => ({ steps: [], fam: new Set(), strong: 0, ev: [], servers: new Set(), sent: 0 }));
+  const step = (ip, k, tech, techName, text, ev, strong) => { const v = victim(ip); v.steps.push({ k, tech, techName, text, t: pk[ev[0]].t }); v.ev.push(...ev); if (strong) v.strong++; };
+  const outward = st => isIp(st.b) && !isPrivate(st.b);
+
+  // ---- HTTP: check-ins, credential DLLs, stolen files ----
+  const dlls = new Map();
+  for (const st of cap.streams) {
+    if (st.l4 !== 'TCP' || !st.payload || !st.pk.some(i => pk[i].s.http && !pk[i].s.http.resp)) continue;
+    const R = reassemble(cap, st), reqs = parseHttpStream(R.a.buf, true);
+    for (const q of reqs) {
+      const host = (q.headers.host || '').toLowerCase(), uri = q.uri || '', i0 = pktAt(R.a, q.start), ev = [i0];
+      const ua = q.headers['user-agent'] || '';
+      if (q.method === 'GET' && STEALER_DLLS.test(uri)) { const o = get(dlls, st.a + '|' + st.b, () => ({ src: st.a, dst: st.b, host, names: new Set(), ev: [] })); o.names.add(uri.split('?')[0].split('/').pop().toLowerCase()); o.ev.push(i0); continue; }
+      if (q.method !== 'POST' && q.method !== 'PUT') continue;
+      const ct = q.headers['content-type'] || '', bodyTxt = latin(q.body, 0, q.body.length, 1 << 20);
+      const parts = /multipart\/form-data/i.test(ct) ? mimeParts(bodyTxt, ct) : [];
+      const fields = new Set((bodyTxt.match(/name="([^"]{1,40})"/gi) || []).map(x => x.slice(6, -1).toLowerCase()));
+      (bodyTxt.match(/(?:^|&)([a-z_]{2,20})=/gi) || []).forEach(x => fields.add(x.replace(/^&/, '').slice(0, -1).toLowerCase()));
+      let fam = '', why = '';
+      if (/(^|[&\r\n"])act=(life|rec[ie]{2}ve_message|send_message)\b|name="act"[\s\S]{0,60}(life|rec[ie]{2}ve_message)/i.test(bodyTxt) || (fields.has('act') && fields.has('hwid') && (fields.has('pid') || fields.has('lid')))) { fam = 'Lumma Stealer'; why = 'Lumma\'s "act=" check-in with hwid, pid and lid fields'; }
+      else if (/^\/[a-z]{2,5}\d{1,4}\/[^/]+_W\d{6}\.[0-9A-F]{32}\/\d+/.test(uri)) { fam = 'TrickBot'; why = 'TrickBot\'s /<group>/<computer>_W<build>.<id>/<command> URL (command ' + uri.split('/')[3] + ')'; }
+      else if (/machineId=[^&|]+\|[^&]*&configId=[0-9a-f]{16,}/i.test(bodyTxt)) { fam = 'Raccoon Stealer'; why = 'Raccoon\'s machineId|user and configId check-in'; }
+      else if (/(^|&)id=\d{6,}&vs=[\d.]+&sd=[0-9a-f]{4,}&os=\d+&bi=\d/i.test(bodyTxt)) { fam = 'Amadey'; why = 'Amadey\'s id/vs/sd/os/bi check-in (Amadey usually delivers a stealer)'; }
+      else if (fields.has('hwid') && (fields.has('build') || fields.has('build_id') || fields.has('profile') || fields.has('token'))) { fam = /\/[0-9a-f]{12,}\.php/i.test(uri) ? 'StealC' : 'Vidar / StealC'; why = 'a form with hwid and ' + ['build', 'build_id', 'profile', 'token'].filter(f => fields.has(f)).join('/') + ' fields, the check-in of Vidar, StealC and related stealers'; }
+      else if (q.headers.buildid || q.headers['build-id'] || (/\/(joinsystem|contact|sendlog)\b/i.test(uri) && /^curl\//i.test(ua))) { fam = 'Atomic macOS Stealer (AMOS) family'; why = 'curl posting to ' + uri.split('?')[0] + (q.headers.buildid ? ' with a BuildID header' : '') + ', as AMOS, Poseidon and Banshee do'; }
+      // the stolen data itself
+      const zn = zipNames(q.body);
+      parts.forEach(p => { if (p.data && p.data[0] === 0x50 && p.data[1] === 0x4b) zipNames(p.data).forEach(n => zn.push(n)); });
+      const names = [...new Set(zn.concat(parts.filter(p => p.filename).map(p => p.filename)))];
+      const loot = lootOf(names);
+      const report = STEALER_REPORT.test(bodyTxt.slice(0, 65536));
+      const isLoot = loot.strong.length >= 2 || (loot.strong.length >= 1 && loot.hit.length >= 3) || (report && q.body.length > 200);
+      if (!fam && !isLoot) continue;
+      const v = st.a, srv = named(st.b, host);
+      victim(v).servers.add(st.b); victim(v).sent += q.body.length;
+      if (fam) {
+        victim(v).fam.add(fam);
+        const evq = ev.concat(st.pk.slice(0, 3));
+        add({ type: 'stealercheckin', title: fam + ' check-in to ' + (host || st.b), sev: 'high', stage: 'c2', tech: 'T1071.001', techName: 'Application Layer Protocol: Web Protocols', src: v, dst: st.b, dport: st.bp, count: 1, stealer: fam,
+          summary: v + ' sent ' + q.method + ' ' + uri.split('?')[0] + ' to ' + srv + ' with ' + why + '. This is how the stealer registers the victim with its panel and fetches its settings.',
+          details: [['Family', fam], ['Server', srv + ':' + st.bp], ['Request', q.method + ' ' + uri.slice(0, 160)], ['Fields', [...fields].slice(0, 20).join(', ') || '—'], ['Client', ua || '—']], ev: evq });
+        step(v, 'c2', 'T1071.001', 'Web Protocols', 'Checked in with the stealer\'s panel at ' + srv + ' (' + fam + ').', evq, true);
+      }
+      if (isLoot) {
+        const credLoot = loot.strong.length > 0 || /\bpassword\s*:/i.test(bodyTxt.slice(0, 65536));
+        const shown = (loot.hit.length ? loot.hit : names).slice(0, 14);
+        add({ type: 'stealerloot', title: credLoot ? 'Stolen ' + (loot.strong.some(n => /wallet|metamask|exodus|electrum|seed/i.test(n)) ? 'passwords, cookies and wallets' : 'passwords and cookies') + ' uploaded to ' + (host || st.b) : 'Victim profile uploaded to ' + (host || st.b), sev: credLoot ? 'critical' : 'high', stage: 'exfil', tech: 'T1041', techName: 'Exfiltration Over C2 Channel', src: v, dst: st.b, dport: st.bp, count: names.length || 1, stealer: fam,
+          summary: v + ' uploaded ' + fmtBytes(q.body.length) + ' to ' + srv + '. ' + (!credLoot ? 'It is a report on the victim (' + (shown.length ? shown.join(', ') + ': ' : '') + 'user and computer name, system details' + (/proclist|process/i.test(names.join(' ') + bodyTxt.slice(0, 4096)) ? ', running programs' : '') + '), the first thing banking trojans and stealers send home so the operator can decide what to take next.' : loot.hit.length ? 'The upload holds ' + loot.hit.length + ' files named like a stealer log (' + shown.slice(0, 5).map(n => n.split(/[\\/]/).pop()).join(', ') + (loot.hit.length > 5 ? ', …' : '') + '): saved browser passwords, session cookies and other secrets read from this computer.' : 'It is a stealer report: user name, computer name and system details followed by the stolen accounts.') + ' Treat every password and logged-in session on ' + v + ' as stolen.',
+          details: [['Server', srv + ':' + st.bp], ['Request', q.method + ' ' + uri.slice(0, 160)], ['Size', fmtBytes(q.body.length)], ['Stolen files', shown.join('\n') || '—'], ['Files in the upload', new Set(zn.length ? zn : names).size]], ev: ev.concat(st.pk.slice(0, 200)) });
+        const creds = loot.hit.filter(n => /password|login ?data|keychain|autofill|credit|card/i.test(n)).length, cook = loot.hit.filter(n => /cookie/i.test(n)).length, wal = loot.hit.filter(n => /wallet|metamask|exodus|electrum|seed/i.test(n)).length, chat = loot.hit.filter(n => /discord|telegram|tdata|steam|filezilla|token/i.test(n)).length;
+        if (credLoot) victim(v).confirmed = true;
+        if (!credLoot) step(v, 'disc', 'T1082', 'System Information Discovery', 'Collected the user and computer name and system details' + (/proclist|process/i.test(names.join(' ')) ? ', and the list of running programs' : '') + '.', ev);
+        if (creds || (credLoot && report)) step(v, 'cred', 'T1555.003', 'Credentials from Web Browsers', 'Read the passwords saved in its browsers' + (creds ? ' (' + loot.hit.filter(n => /password|login ?data|keychain|autofill|credit|card/i.test(n)).slice(0, 3).map(n => n.split(/[\\/]/).pop()).join(', ') + ')' : '') + '.', ev, true);
+        if (cook) step(v, 'cred', 'T1539', 'Steal Web Session Cookie', 'Took ' + cook + ' cookie file' + (cook > 1 ? 's' : '') + ': logged-in sessions that work without the password or 2FA.', ev, true);
+        if (wal) step(v, 'cred', 'T1005', 'Data from Local System', 'Copied crypto-wallet data (' + loot.hit.filter(n => /wallet|metamask|exodus|electrum|seed/i.test(n)).slice(0, 3).map(n => n.split(/[\\/]/).pop()).join(', ') + ').', ev, true);
+        if (chat) step(v, 'cred', 'T1528', 'Steal Application Access Token', 'Took chat, gaming or FTP app sessions (' + loot.hit.filter(n => /discord|telegram|tdata|steam|filezilla|token/i.test(n)).slice(0, 3).map(n => n.split(/[\\/]/).pop()).join(', ') + ').', ev, true);
+        if (zn.length) step(v, 'exfil', 'T1560', 'Archive Collected Data', 'Packed ' + zn.length + ' files into a zip archive.', ev);
+        step(v, 'exfil', 'T1041', 'Exfiltration Over C2 Channel', 'Sent ' + fmtBytes(q.body.length) + ' of stolen data to ' + srv + ' over HTTP.', ev, true);
+      }
+    }
+  }
+  for (const o of dlls.values()) {
+    if (o.names.size < 3) continue;
+    victim(o.src).fam.add('Vidar / StealC'); victim(o.src).servers.add(o.dst); victim(o.src).confirmed = true;
+    add({ type: 'stealerdll', title: 'Browser-decryption DLLs downloaded from ' + (o.host || o.dst), sev: 'critical', stage: 'cred', tech: 'T1555.003', techName: 'Credentials from Password Stores: Credentials from Web Browsers', src: o.src, dst: o.dst, count: o.names.size, stealer: 'Vidar / StealC',
+      summary: o.src + ' downloaded ' + [...o.names].join(', ') + ' from ' + named(o.dst, o.host) + '. These are the Firefox and SQLite libraries that Vidar, StealC and Mars Stealer fetch to open and decrypt the browser\'s password and cookie databases.',
+      details: [['Server', named(o.dst, o.host)], ['Libraries', [...o.names].join('\n')]], ev: o.ev });
+    step(o.src, 'cred', 'T1555.003', 'Credentials from Web Browsers', 'Downloaded ' + o.names.size + ' DLLs used to decrypt browser passwords and cookies.', o.ev, true);
+    // the generic "suspicious download" for each DLL says less than this; fold them in
+    const evs = new Set(o.ev);
+    for (let k = D.length - 1; k >= 0; k--) if (D[k].type === 'download' && D[k].src === o.src && D[k].dst === o.dst && (D[k].ev.some(i => evs.has(i)) || STEALER_DLLS.test((D[k].details[0] || [])[1] || ''))) D.splice(k, 1);
+  }
+
+  // ---- email and FTP reports (Agent Tesla, Snake Keylogger, 404 Keylogger) ----
+  for (const st of cap.streams) {
+    if (st.l4 !== 'TCP' || !st.payload || !(st.proto === 'SMTP' || [25, 587, 2525].includes(st.bp))) continue;
+    const R = reassemble(cap, st), t = latin(R.a.buf, 0, R.a.buf.length, 1 << 20);
+    const subj = (t.match(/^subject:\s*(.+)$/im) || [])[1] || '', atts = (t.match(/filename\*?="?([^";\r\n]+)/gi) || []).map(x => x.replace(/^filename\*?="?/i, ''));
+    let body = t; const b64 = t.match(/content-transfer-encoding:\s*base64\r?\n(?:[^\r\n]+\r?\n)*\r?\n([A-Za-z0-9+/=\r\n]{40,})/i);
+    if (b64) { try { body += '\n' + atob(b64[1].replace(/\s+/g, '').slice(0, 200000)); } catch (e) {} }
+    const tag = AGENTTESLA_NAME.test(subj.trim()) || atts.some(a => AGENTTESLA_NAME.test(a)), rep = STEALER_REPORT.test(body), snake = /snake keylogger|\| snake\b/i.test(t);
+    if (!(tag && (rep || atts.length)) && !(rep && /password|cookie|keylog|screenshot/i.test(body)) && !snake) continue;
+    const fam = snake ? 'Snake Keylogger' : 'Agent Tesla family';
+    const kind = /^KL_/i.test(subj) ? 'keystrokes' : /^SC_/i.test(subj) ? 'a screenshot' : /^(CO|CK)_/i.test(subj) ? 'cookies' : /^CL_/i.test(subj) ? 'clipboard contents' : 'saved passwords';
+    const to = (t.match(/^rcpt to:\s*<?([^>\r\n]+)/im) || [])[1] || '';
+    victim(st.a).fam.add(fam); victim(st.a).servers.add(st.b); victim(st.a).sent += st.ab; victim(st.a).confirmed = true;
+    const ev = st.pk.slice(0, 200);
+    add({ type: 'stealermail', title: 'Stolen ' + kind + ' emailed out (' + fam + ')', sev: 'critical', stage: 'exfil', tech: 'T1048.003', techName: 'Exfiltration Over Unencrypted Non-C2 Protocol', src: st.a, dst: st.b, dport: st.bp, count: 1, stealer: fam,
+      summary: st.a + ' sent an email through ' + named(st.b) + (to ? ' to ' + to : '') + ' with the subject "' + subj.slice(0, 80) + '"' + (atts.length ? ' and attachment ' + atts.slice(0, 2).join(', ') : '') + '. ' + fam + ' mails its stolen ' + kind + ' to the attacker this way, with the victim\'s user and computer name in the subject.',
+      details: [['Subject', subj || '—'], ['Recipient', to || '—'], ['Attachments', atts.join('\n') || '—'], ['Mail server', named(st.b) + ':' + st.bp], ['Size', fmtBytes(st.ab)]], ev });
+    step(st.a, 'cred', 'T1555', 'Credentials from Password Stores', 'Collected ' + kind + ' from this computer.', ev, true);
+    step(st.a, 'exfil', 'T1048.003', 'Exfiltration Over Unencrypted Non-C2 Protocol', 'Emailed them to ' + (to || 'the attacker') + ' via ' + named(st.b) + '.', ev, true);
+  }
+  for (const r of pk) {
+    const s = r.s; if (s.proto !== 'FTP' || !s.txt || !s.dirA) continue;
+    const m = s.txt.match(/^STOR\s+(.+?)\s*$/im); if (!m) continue;
+    const nm = m[1].split(/[\\/]/).pop();
+    if (!AGENTTESLA_NAME.test(nm) && !(STEALER_LOOT_STRONG.test(nm) && /\.(html?|txt|zip|rar|7z)$/i.test(nm))) continue;
+    const fam = AGENTTESLA_NAME.test(nm) ? 'Agent Tesla family' : 'Info-stealer';
+    victim(s.src).fam.add(fam); victim(s.src).servers.add(s.dst); victim(s.src).confirmed = true;
+    const what = /^KL_/i.test(nm) ? 'keystrokes' : /^SC_/i.test(nm) ? 'a screenshot' : /^(CO|CK)_/i.test(nm) ? 'cookies' : /^CL_/i.test(nm) ? 'clipboard contents' : 'saved passwords';
+    step(s.src, 'cred', /^KL_/i.test(nm) ? 'T1056.001' : 'T1555', /^KL_/i.test(nm) ? 'Input Capture: Keylogging' : 'Credentials from Password Stores', 'Collected ' + what + ' from this computer.', [r.i], true);
+    add({ type: 'stealerftp', title: 'Stolen data uploaded over FTP: ' + nm, sev: 'critical', stage: 'exfil', tech: 'T1048.003', techName: 'Exfiltration Over Unencrypted Non-C2 Protocol', src: s.src, dst: s.dst, dport: 21, count: 1, stealer: fam,
+      summary: s.src + ' uploaded "' + nm + '" to the FTP server ' + named(s.dst) + '. ' + (AGENTTESLA_NAME.test(nm) ? 'The name (a PW_/KL_/SC_ prefix with the user and computer name) is how Agent Tesla and its clones label stolen passwords, keystrokes and screenshots.' : 'The file name matches stolen credential data.'),
+      details: [['File', nm], ['FTP server', named(s.dst)]], ev: [r.i] });
+    step(s.src, 'exfil', 'T1048.003', 'Exfiltration Over Unencrypted Non-C2 Protocol', 'Uploaded ' + nm + ' to the FTP server ' + named(s.dst) + '.', [r.i], true);
+  }
+
+  // ---- RedLine / META: WCF net.tcp channel to an outside server ----
+  for (const st of cap.streams) {
+    if (st.l4 !== 'TCP' || !outward(st) || st.ab < 64) continue;
+    let via = '', ent = false, ev = [];
+    for (const i of st.pk.slice(0, 40)) { const s = pk[i].s; if (!s.pll || !s.dirA) continue; const t = payloadText(cap, i, 2048); const m = t.match(/net\.tcp:\/\/[\w.\-:]+\/?[\w\-/]*/i); if (m && !via) { via = m[0]; ev.push(i); } if (/tempuri\.org\/Entity\/Id\d+|\/Entity\/Id\d+|ScanningArgs|ScanResult/i.test(t)) { ent = true; ev.push(i); } }
+    if (!via) continue;
+    const fam = ent ? 'RedLine Stealer' : 'RedLine / META Stealer (likely)';
+    victim(st.a).fam.add(fam); victim(st.a).servers.add(st.b); victim(st.a).sent += st.ab; if (ent) victim(st.a).confirmed = true;
+    ev = [...new Set(ev.concat(st.pk.slice(0, 120)))].sort((a, b) => a - b);
+    add({ type: 'redline', title: fam + ' channel to ' + named(st.b) + ':' + st.bp, sev: ent ? 'critical' : 'high', stage: 'c2', tech: 'T1071', techName: 'Application Layer Protocol', src: st.a, dst: st.b, dport: st.bp, count: st.pk.length, stealer: fam,
+      summary: st.a + ' opened a .NET WCF session (' + via + ') to an internet server and sent it ' + fmtBytes(st.ab) + '. ' + (ent ? 'The messages use RedLine\'s "Entity/Id" contract, so this is the stealer receiving its settings and uploading the stolen data.' : 'RedLine and META Stealer talk to their panel this way; ordinary software almost never uses WCF net.tcp across the internet.'),
+      details: [['Endpoint', via], ['Server', named(st.b) + ':' + st.bp], ['Sent', fmtBytes(st.ab)], ['Received', fmtBytes(st.ba)]], ev });
+    step(st.a, 'c2', 'T1071', 'Application Layer Protocol', 'Talked to the ' + fam + ' panel at ' + named(st.b) + ' over WCF net.tcp.', ev, true);
+    step(st.a, 'exfil', 'T1041', 'Exfiltration Over C2 Channel', 'Sent ' + fmtBytes(st.ab) + ' to that panel.', ev, ent);
+  }
+
+  // ---- web services stealers use as a drop: Telegram bots, Discord webhooks, file-sharing sites ----
+  const web = new Map();
+  for (const st of cap.streams) {
+    if (st.l4 !== 'TCP' || !outward(st)) continue;
+    const r0 = pk[st.pk[0]]; let nm = '';
+    for (const i of st.pk.slice(0, 8)) { const s = pk[i].s; if (s.sni) { nm = s.sni; break; } if (s.http && s.http.host) { nm = s.http.host; break; } }
+    nm = (nm || ipName.get(st.b) || '').toLowerCase().replace(/:\d+$/, '');
+    let kind = '';
+    if (/(^|\.)api\.telegram\.org$/.test(nm)) kind = 'telegram';
+    else if (FILE_SHARE.test(nm) && st.ab >= 20480) kind = 'fileshare';
+    else if (/(^|\.)discord(app)?\.com$/.test(nm) && st.pk.some(i => pk[i].s.http && /\/api\/webhooks\//i.test(pk[i].s.http.uri || ''))) kind = 'discord';
+    if (!kind) continue;
+    const o = get(web, st.a + '|' + kind, () => ({ src: st.a, kind, names: new Set(), ips: new Set(), up: 0, ev: [], t: r0.t }));
+    o.names.add(nm); o.ips.add(st.b); o.up += st.ab; o.ev.push(...st.pk.slice(0, 30));
+  }
+  const WEB = { telegram: ['Telegram Bot API', 'T1567', 'Exfiltration Over Web Service', 'Stealers such as Agent Tesla, Snake, Phemedrone and many Python stealers send their logs to a Telegram bot'], discord: ['Discord webhook', 'T1567', 'Exfiltration Over Web Service', 'Discord token grabbers and many stealers post the stolen data to a Discord webhook'], fileshare: ['file-sharing site', 'T1567.002', 'Exfiltration to Cloud Storage', 'Stealers upload their zipped log to an anonymous file-sharing site and send the link to the attacker'] };
+  for (const o of web.values()) {
+    const [label, tech, techName, why] = WEB[o.kind], other = hosts.has(o.src) && hosts.get(o.src).strong;
+    const sev = other ? 'high' : o.kind === 'fileshare' && o.up >= 102400 ? 'medium' : o.kind === 'discord' ? 'high' : 'medium';
+    add({ type: 'stealerweb', title: 'Upload to ' + label + ' (' + [...o.names].join(', ') + ')', sev, stage: 'exfil', tech, techName, src: o.src, dst: [...o.ips][0], count: o.ev.length,
+      summary: o.src + ' sent ' + fmtBytes(o.up) + ' to ' + [...o.names].join(', ') + '. ' + why + '. ' + (other ? 'The same host shows other stealer activity, so this is likely where the stolen data went.' : 'On its own this can be legitimate; check which program on ' + o.src + ' made the connection.'),
+      details: [['Service', [...o.names].join(', ')], ['Addresses', [...o.ips].join(', ')], ['Uploaded', fmtBytes(o.up)]], ev: o.ev });
+    if (other || o.kind === 'discord') step(o.src, 'exfil', tech, techName, 'Sent ' + fmtBytes(o.up) + ' to a ' + label + ' (' + [...o.names].join(', ') + ').', o.ev, false);
+    else victim(o.src).weak = (victim(o.src).weak || 0) + 1;
+  }
+
+  // ---- verdict: one infection per host, explained tactic by tactic ----
+  // a C2 address read from a blockchain, then that C2 (often after a scripted public-IP check) is stealer tradecraft even when the upload is encrypted
+  for (const d of D) if (d.type === 'etherhiding' && D.some(x => x.src === d.src && (x.type === 'c2conn' || (x.type === 'iplookup' && x.sev !== 'low')))) { const h = victim(d.src); h.likely = true; D.filter(x => x.src === d.src && x.type === 'c2conn').forEach(x => h.servers.add(x.dst)); }
+  for (const [v, h] of hosts) {
+    // earlier detections on the same host (public-IP lookup, EtherHiding, C2) complete the picture
+    for (const d of D) {
+      if (d.src !== v) continue;
+      if (d.type === 'iplookup') step(v, 'disc', 'T1016', 'System Network Configuration Discovery', 'Looked up its own public address (' + d.dst + ') to tag the victim\'s country.', d.ev);
+      if (d.type === 'etherhiding') step(v, 'c2', 'T1102.001', 'Dead Drop Resolver', 'Read its C2 address from a blockchain (' + d.dst + ').', d.ev, true);
+      if (d.type === 'c2conn') step(v, 'c2', 'T1071.001', 'Web Protocols', 'Connected to its C2 ' + d.title.replace(/^Likely C2: /, '') + '.', d.ev, true);
+      if (d.type === 'download' || d.type === 'tftpexe') step(v, 'exec', 'T1105', 'Ingress Tool Transfer', d.title + '.', d.ev);
+    }
+    const sure = h.confirmed || h.steps.some(s => s.k === 'cred');
+    if (!h.likely && (!h.strong || (h.strong < 2 && !sure))) continue;
+    const seen = new Set(); h.steps = h.steps.filter(s => { const k = s.k + s.tech + s.text; if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => STAGES.findIndex(x => x.k === a.k) - STAGES.findIndex(x => x.k === b.k) || a.t - b.t);
+    const fam = [...h.fam].filter(f => f !== 'Info-stealer' && ![...h.fam].some(g => g !== f && f.includes(g)));
+    const ev = [...new Set(h.ev)].sort((a, b) => a - b);
+    const tactics = [...new Set(h.steps.map(s => s.k))].map(k => STAGES.find(x => x.k === k).name);
+    add({ type: 'stealer', title: (sure ? 'Info-stealer infection on ' : 'Likely info-stealer infection on ') + v + (fam.length ? ' (' + fam.join(', ') + ')' : ''), sev: sure ? 'critical' : 'high', sure, stage: 'cred', tech: 'T1555', techName: 'Credentials from Password Stores', src: v, dst: [...h.servers].filter(isIp)[0] || [...h.servers][0] || '', count: h.steps.length, stealer: fam.join(', ') || 'Info-stealer',
+      chain: h.steps.map(s => ({ k: s.k, tactic: STAGES.find(x => x.k === s.k).name, tech: s.tech, techName: s.techName, text: s.text })), t0: pk[ev[0]].t, t1: pk[ev[ev.length - 1]].t,
+      summary: v + (sure ? ' is infected with an info-stealer' : ' behaves like a host running an info-stealer') + (fam.length ? ' (' + fam.join(', ') + ')' : '') + '. It went through ' + tactics.length + ' tactic' + (tactics.length > 1 ? 's' : '') + ': ' + tactics.join(' → ') + '. ' + (h.sent ? fmtBytes(h.sent) + ' of stolen data left the network. ' : sure ? '' : 'The upload itself is encrypted, so the stolen files are not visible here; assume the usual haul: browser passwords, cookies, keychain and wallets. ') + 'Change every password saved on that computer from a clean device, sign out all web sessions, move any crypto funds, then wipe and reinstall the computer.',
+      details: h.steps.map((s, i) => [(i + 1) + '. ' + STAGES.find(x => x.k === s.k).name + ' (' + s.tech + ')', s.text]).concat([['Servers', [...h.servers].map(x => named(x)).join('\n') || '—']]), ev: ev.slice(0, 600) });
   }
 }
 
@@ -1168,7 +1393,7 @@ function buildAttackFlow(cap, D) {
   const actor = (id, kind) => { if (!id) return; let a = actors.get(id); if (!a) { a = { id, roles: new Set(), first: Infinity, sev: 0 }; actors.set(id, a); } if (kind) a.roles.add(kind); return a; };
   const steps = [];
   const c2s = new Set();
-  D.forEach(d => { if (['beacon', 'shell', 'badport', 'exfil', 'xworm', 'rathb', 'c2conn'].includes(d.type) && isIp(d.dst) && !isPrivate(d.dst)) c2s.add(d.dst); });
+  D.forEach(d => { if (['beacon', 'shell', 'badport', 'exfil', 'xworm', 'rathb', 'c2conn', 'stealercheckin', 'stealerloot', 'stealerdll', 'stealermail', 'stealerftp', 'redline'].includes(d.type) && isIp(d.dst) && !isPrivate(d.dst)) c2s.add(d.dst); });
   const malSrc = new Set(D.filter(d => d.type === 'download' && isIp(d.dst) && !isPrivate(d.dst) && !c2s.has(d.dst)).map(d => d.dst));
   for (const d of D) {
     if (d.type === 'cleartext' && SEV_RANK[d.sev] < 3) { /* still include */ }
@@ -1195,7 +1420,7 @@ function buildAttackFlow(cap, D) {
     else if (asSrc.some(s => WORM_TYPES.has(s.d.type))) a.role = 'Attacker';
     else if (priv && asDst.some(s => s.d.infects)) a.role = 'Compromised host';
     else if (asSrc.some(s => s.d.type === 'httpflood')) a.role = 'Attacker';
-    else if (priv && asSrc.some(s => ['lateral', 'beacon', 'shell', 'exfil', 'dnstunnel', 'sweep', 'hscan', 'xworm', 'rathb', 'c2conn', 'etherhiding'].includes(s.d.type)) || (asSrc.some(s => s.d.type === 'download') && asSrc.length > 1 && asSrc.some(s => s.d.type !== 'download' && s.d.type !== 'cleartext'))) a.role = 'Compromised host';
+    else if (priv && asSrc.some(s => ['lateral', 'beacon', 'shell', 'exfil', 'dnstunnel', 'sweep', 'hscan', 'xworm', 'rathb', 'c2conn', 'etherhiding', 'stealer', 'stealercheckin', 'stealerloot', 'stealerdll', 'stealermail', 'stealerftp', 'redline'].includes(s.d.type)) || (asSrc.some(s => s.d.type === 'download') && asSrc.length > 1 && asSrc.some(s => s.d.type !== 'download' && s.d.type !== 'cleartext'))) a.role = 'Compromised host';
     else if (priv && asSrc.some(s => s.d.type === 'download')) a.role = 'At-risk host';
     else if (priv && asSrc.some(s => s.d.type === 'arpspoof')) a.role = 'Rogue insider';
     else if (asDst.length && priv) a.role = 'Victim';
@@ -1220,6 +1445,8 @@ function buildAttackFlow(cap, D) {
   if (comp.length) story += '.';
   const worms = D.filter(d => d.type === 'worm');
   if (worms.length) story += ' A worm spread through the network (' + [...new Set(worms.map(d => d.worm.fam))].join(', ') + '): ' + worms.map(d => d.src + ' → ' + (d.worm.vics.length ? d.worm.vics.join(', ') : d.worm.swept + ' addresses')).join('; ') + '.';
+  const steal = D.filter(d => d.type === 'stealer');
+  if (steal.length) story += ' ' + steal.map(d => d.src + (d.sure ? ' is running' : ' is likely running') + ' an info-stealer' + (d.stealer && d.stealer !== 'Info-stealer' ? ' (' + d.stealer + ')' : '')).join('; ') + ' that took saved passwords and sessions and sent them out.';
   const ai = lanes.filter(l => l.role === 'AI model API').map(l => cap.llmIps.get(l.id) || l.id);
   if (ai.length) story += ' An AI agent appears to be steering the attack through ' + ai.join(', ') + '.';
   return { lanes, steps, stages, story };

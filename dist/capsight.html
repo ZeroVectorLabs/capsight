@@ -860,6 +860,60 @@ a.btn { text-decoration: none; color: var(--text); }
 .aimal { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
 .aimal.y { color: var(--crit); }
 @media (max-width: 640px) { .aia-q { grid-template-columns: 1fr; } .aia-q dt { margin-top: 4px; } }
+
+/* statistics */
+.rdr { display: grid; place-items: center; }
+.rdr svg { max-width: 560px; width: 100%; overflow: visible; }
+.rdr-ax text { fill: var(--muted); font-size: 12px; }
+.rdr-ax text.on { fill: var(--text); font-weight: 600; }
+.rdr-ax text.rdr-v { fill: var(--muted); font-weight: 500; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.rdr-ring { fill: var(--muted); font-size: 10.5px; opacity: .8; }
+.rdr-leg { justify-content: center; padding: 0 0 10px; }
+.subh { margin: 14px 8px 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.tacx { max-height: 380px; display: flex; flex-direction: column; gap: 8px; }
+.tacrow { all: unset; box-sizing: border-box; display: block; cursor: pointer; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.tacrow:hover, .tacrow:focus-visible { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.tacrow:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+.tac-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tac-h b { font-size: 13.5px; }
+.tacrow p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; }
+.tacrow .tac-seen { color: var(--muted); }
+.hm-h { fill: var(--text); font-size: 11.5px; }
+.hm-h:hover { fill: var(--s1); }
+/* an infection, tactic by tactic */
+.chain { list-style: none; margin: 10px 0 6px; padding: 0; display: flex; flex-direction: column; gap: 8px; counter-reset: ch; }
+.chain li { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: start; counter-increment: ch; }
+.chain li > .tag { justify-self: start; }
+.chain li > .tag::before { content: counter(ch) '. '; }
+.chain b { display: block; font-weight: 600; font-size: 13px; }
+.chain .hint { display: block; margin-top: 2px; font-size: 12px; }
+.chain .hint a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 700px) { .chain li { grid-template-columns: 1fr; gap: 4px; } }
+
+/* live detections on the Capture page */
+.cp-live { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.cp-livehead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cp-livehead h3 { margin: 0; }
+.cp-tacs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+.cp-tacs span { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--panel-3); color: var(--muted); cursor: default; }
+.cp-tacs span.on { color: var(--text); font-weight: 600; }
+.cp-tacs span.on::after { content: ' ' attr(data-n); font-variant-numeric: tabular-nums; }
+.cp-tacs span.s4 { background: var(--crit-soft); box-shadow: inset 0 0 0 1px var(--crit); }
+.cp-tacs span.s3 { background: var(--high-soft); box-shadow: inset 0 0 0 1px var(--high); }
+.cp-tacs span.s2 { background: var(--med-soft); box-shadow: inset 0 0 0 1px var(--med); }
+.cp-tacs span.s1 { background: var(--low-soft); }
+#cp-lv { display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow: auto; }
+.cp-det { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); font-size: 13px; }
+.cp-det b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-det .mono { font-size: 12px; }
+.cp-det.new { animation: cpnew 2.4s ease-out; }
+@keyframes cpnew { from { background: color-mix(in srgb, var(--btn) 22%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .cp-det.new { animation: none; } }
+@media (max-width: 760px) { .cp-det { grid-template-columns: auto 1fr; } .cp-det .mono, .cp-det .tag { grid-column: 2; } }
+.cp-bg { margin: 14px 0 0; font-size: 12.5px; line-height: 1.5; }
+.cp-demo { display: flex; align-items: center; gap: 18px; margin-top: 14px; flex-wrap: wrap; }
+.cp-demo > div { flex: 1 1 320px; }
+.cp-demo p { margin: 4px 0 0; }
 </style>
 </head>
 <body>
@@ -871,6 +925,7 @@ a.btn { text-decoration: none; color: var(--text); }
   <nav class="tabs hidden" id="tabs">
     <span class="tabpill" id="tabpill" aria-hidden="true"></span>
     <button class="tab" data-view="overview">Overview</button>
+    <button class="tab" data-view="stats">Statistics</button>
     <button class="tab" data-view="threats">Threats <span class="badge ok" id="tbadge">0</span><span class="aitab hidden" id="aitab" title="An AI-driven attack was detected">AI</span></button>
     <button class="tab" data-view="conversations">Network map</button>
     <button class="tab" data-view="packets">Packets</button>
@@ -939,6 +994,7 @@ a.btn { text-decoration: none; color: var(--text); }
     <div class="card cp-card" id="cp-lib"></div>
   </div></section>
   <section class="view" id="view-overview"></section>
+  <section class="view" id="view-stats"></section>
   <section class="view" id="view-threats"></section>
   <section class="view" id="view-conversations"></section>
   <section class="view" id="view-packets"></section>
@@ -1704,6 +1760,19 @@ const STAGES = [
   { k: 'exfil', name: 'Exfiltration', ta: 'TA0010' },
   { k: 'impact', name: 'Impact', ta: 'TA0040' },
 ];
+// what each ATT&CK tactic means, in plain words, for people who don't live in the framework
+const TACTIC_HELP = {
+  recon: 'Looking for targets before attacking: sweeping for live hosts, open ports and running services.',
+  resource: 'Preparing what the attack needs: servers, tools, accounts or AI services to run it.',
+  access: 'Getting the first foothold: exploiting a public service, a malicious link or stolen logins.',
+  exec: 'Running the attacker\'s code on the victim: a downloaded program, a script or a web shell.',
+  cred: 'Stealing user names, passwords, cookies and tokens, so the attacker can log in as someone else.',
+  disc: 'Learning about the victim from the inside: its name, public address, users and what else is reachable.',
+  lateral: 'Moving from the first compromised machine to others on the network.',
+  c2: 'Keeping a remote channel open to the compromised host, to send it commands and receive data.',
+  exfil: 'Taking stolen data out of the network: uploads, email, FTP or a web service.',
+  impact: 'Disrupting or destroying: floods that take services down, wipers and ransomware.',
+};
 const SEV_RANK = { critical: 4, high: 3, medium: 2, low: 1 };
 const AUTH_PORTS = { 21: 'FTP', 22: 'SSH', 23: 'Telnet', 25: 'SMTP', 110: 'POP3', 143: 'IMAP', 389: 'LDAP', 445: 'SMB', 1433: 'MSSQL', 3306: 'MySQL', 3389: 'RDP', 5432: 'PostgreSQL', 5900: 'VNC', 5985: 'WinRM', 6379: 'Redis' };
 const ADMIN_PORTS = { 22: 'SSH', 23: 'Telnet', 135: 'MSRPC', 139: 'NetBIOS', 445: 'SMB', 3389: 'RDP', 5985: 'WinRM', 5986: 'WinRM', 5900: 'VNC' };
@@ -2193,6 +2262,9 @@ function detectThreats(cap) {
   // ---------- 18. Floods, RAT command channels, stealer tradecraft ----------
   detectMalwareTraffic(cap, D, add);
 
+  // ---------- 18b. Info-stealers: check-ins, browser-decryption DLLs, stolen-data uploads, email/FTP reports ----------
+  detectStealers(cap, D, add);
+
   // ---------- 19. Worms: exploit signatures and self-propagation ----------
   detectWorms(cap, D, add);
 
@@ -2304,6 +2376,215 @@ function detectMalwareTraffic(cap, D, add) {
       add({ type: 'c2conn', title: 'Likely C2: ' + best.nm, sev: 'high', stage: 'c2', tech: 'T1071.001', techName: 'Application Layer Protocol: Web Protocols', src, dst: best.ip, count: ev.length,
         summary: src + ' kept connecting to ' + best.nm + ' (' + [...ips].join(', ') + ') right after reading the blockchain' + (look.has(src) ? ' and checking its public address' : '') + '. In stealer infections this is the server that receives the stolen data and sends commands.', details: [['Server', best.nm], ['Addresses', [...ips].join(', ')], ['Packets', ev.length]], ev: ev.slice(0, 300) });
     }
+  }
+}
+
+/* ===================== Info-stealers ===================== */
+// An info-stealer runs once on a victim, reads saved browser passwords, cookies, autofill, crypto wallets and
+// chat sessions, packs them up and sends them out. On the wire each step leaves a mark: a check-in to the
+// panel, the DLLs some families download to decrypt browser data, the stolen files themselves (often a zip
+// whose file names give it away), or a report mailed or uploaded over FTP. The verdict ties these to the host.
+const STEALER_DLLS = /\/(sqlite3|freebl3|mozglue|msvcp140|nss3|softokn3|vcruntime140)\.dll(\?|$)/i;
+const STEALER_LOOT = /(^|[\\/_ -])(all ?)?(passwords?|passwd|cookies?|autofills?|credit ?cards?|cc|cards|wallets?|system ?info(rmation)?|information|user ?information|login ?data|local ?state|web ?data|tokens?|discord|telegram|tdata|steam|filezilla|keychain|login\.keychain-db|metamask|exodus|electrum|wallet\.dat|seed ?phrases?|grabber|browsers?|history|screen(shot)?)([\\/_ .-]|$)/i;
+const STEALER_LOOT_STRONG = /(passwords?|cookies?|autofills?|credit ?cards?|wallets?|login ?data|local ?state|tdata|keychain|metamask|exodus|electrum|wallet\.dat|seed ?phrases?|grabber)/i;
+const STEALER_REPORT = /\b(user ?name|username)\s*:[^\n]{1,80}\n[\s\S]{0,200}\b(computer ?name|pc ?name|machine ?name|hostname)\s*:|\bosfullname\s*:|\b(hwid|machineid)\s*:\s*[\w-]{6,}|snake keylogger|\brecovered (passwords|accounts)\b/i;
+const AGENTTESLA_NAME = /^(PW|KL|SC|CO|CL|CK)_[^\s/\\]+?[-_][^\s/\\]+/;
+const FILE_SHARE = /(^|\.)(transfer\.sh|gofile\.io|file\.io|anonfiles\.com|catbox\.moe|litterbox\.catbox\.moe|0x0\.st|tmpfiles\.org|bashupload\.com|temp\.sh|pixeldrain\.com|ufile\.io|filebin\.net|send\.cm|bayfiles\.com|oshi\.at|uguu\.se|files\.fm|tempsend\.com|filetransfer\.io)\.?$/i;
+
+function zipNames(b) {
+  const names = [];
+  for (let p = 0; p < b.length - 46 && names.length < 400; p++) {
+    if (b[p] !== 0x50 || b[p + 1] !== 0x4b) continue;
+    if (b[p + 2] === 3 && b[p + 3] === 4) { const n = b[p + 26] | (b[p + 27] << 8), x = b[p + 28] | (b[p + 29] << 8); if (n > 0 && n < 400 && p + 30 + n <= b.length) { names.push(latin(b, p + 30, p + 30 + n, 400)); p += 29 + n + x; } }
+    else if (b[p + 2] === 1 && b[p + 3] === 2) { const n = b[p + 28] | (b[p + 29] << 8); if (n > 0 && n < 400 && p + 46 + n <= b.length) names.push(latin(b, p + 46, p + 46 + n, 400)); }
+  }
+  return [...new Set(names.filter(n => /^[\x20-\x7e -ÿ]+$/.test(n)))];
+}
+function lootOf(names) {
+  const hit = names.filter(n => STEALER_LOOT.test(n.split(/[\\/]/).pop()) || STEALER_LOOT.test(n));
+  const strong = hit.filter(n => STEALER_LOOT_STRONG.test(n));
+  return { hit, strong };
+}
+
+function detectStealers(cap, D, add) {
+  const pk = cap.pk;
+  const get = (m, k, init) => { let o = m.get(k); if (!o) { o = init(); m.set(k, o); } return o; };
+  const ipName = new Map();
+  for (const r of pk) { const s = r.s; if (s.dns && s.dns.qr && s.dns.qs && s.dns.qs[0]) (s.dns.ans || []).forEach(a => { if (a.type === 'A' || a.type === 'AAAA') ipName.set(a.val, s.dns.qs[0].name.replace(/\.$/, '')); }); if (s.sni && !ipName.has(s.dst)) ipName.set(s.dst, s.sni); }
+  const named = (ip, host) => (host || ipName.get(ip)) ? (host || ipName.get(ip)).replace(/:\d+$/, '') + ' (' + ip + ')' : ip;
+  const hosts = new Map();   // victim → { steps: [{tactic, tech, techName, text, ev}], fam: Set, strong, ev }
+  const victim = ip => get(hosts, ip, () => ({ steps: [], fam: new Set(), strong: 0, ev: [], servers: new Set(), sent: 0 }));
+  const step = (ip, k, tech, techName, text, ev, strong) => { const v = victim(ip); v.steps.push({ k, tech, techName, text, t: pk[ev[0]].t }); v.ev.push(...ev); if (strong) v.strong++; };
+  const outward = st => isIp(st.b) && !isPrivate(st.b);
+
+  // ---- HTTP: check-ins, credential DLLs, stolen files ----
+  const dlls = new Map();
+  for (const st of cap.streams) {
+    if (st.l4 !== 'TCP' || !st.payload || !st.pk.some(i => pk[i].s.http && !pk[i].s.http.resp)) continue;
+    const R = reassemble(cap, st), reqs = parseHttpStream(R.a.buf, true);
+    for (const q of reqs) {
+      const host = (q.headers.host || '').toLowerCase(), uri = q.uri || '', i0 = pktAt(R.a, q.start), ev = [i0];
+      const ua = q.headers['user-agent'] || '';
+      if (q.method === 'GET' && STEALER_DLLS.test(uri)) { const o = get(dlls, st.a + '|' + st.b, () => ({ src: st.a, dst: st.b, host, names: new Set(), ev: [] })); o.names.add(uri.split('?')[0].split('/').pop().toLowerCase()); o.ev.push(i0); continue; }
+      if (q.method !== 'POST' && q.method !== 'PUT') continue;
+      const ct = q.headers['content-type'] || '', bodyTxt = latin(q.body, 0, q.body.length, 1 << 20);
+      const parts = /multipart\/form-data/i.test(ct) ? mimeParts(bodyTxt, ct) : [];
+      const fields = new Set((bodyTxt.match(/name="([^"]{1,40})"/gi) || []).map(x => x.slice(6, -1).toLowerCase()));
+      (bodyTxt.match(/(?:^|&)([a-z_]{2,20})=/gi) || []).forEach(x => fields.add(x.replace(/^&/, '').slice(0, -1).toLowerCase()));
+      let fam = '', why = '';
+      if (/(^|[&\r\n"])act=(life|rec[ie]{2}ve_message|send_message)\b|name="act"[\s\S]{0,60}(life|rec[ie]{2}ve_message)/i.test(bodyTxt) || (fields.has('act') && fields.has('hwid') && (fields.has('pid') || fields.has('lid')))) { fam = 'Lumma Stealer'; why = 'Lumma\'s "act=" check-in with hwid, pid and lid fields'; }
+      else if (/^\/[a-z]{2,5}\d{1,4}\/[^/]+_W\d{6}\.[0-9A-F]{32}\/\d+/.test(uri)) { fam = 'TrickBot'; why = 'TrickBot\'s /<group>/<computer>_W<build>.<id>/<command> URL (command ' + uri.split('/')[3] + ')'; }
+      else if (/machineId=[^&|]+\|[^&]*&configId=[0-9a-f]{16,}/i.test(bodyTxt)) { fam = 'Raccoon Stealer'; why = 'Raccoon\'s machineId|user and configId check-in'; }
+      else if (/(^|&)id=\d{6,}&vs=[\d.]+&sd=[0-9a-f]{4,}&os=\d+&bi=\d/i.test(bodyTxt)) { fam = 'Amadey'; why = 'Amadey\'s id/vs/sd/os/bi check-in (Amadey usually delivers a stealer)'; }
+      else if (fields.has('hwid') && (fields.has('build') || fields.has('build_id') || fields.has('profile') || fields.has('token'))) { fam = /\/[0-9a-f]{12,}\.php/i.test(uri) ? 'StealC' : 'Vidar / StealC'; why = 'a form with hwid and ' + ['build', 'build_id', 'profile', 'token'].filter(f => fields.has(f)).join('/') + ' fields, the check-in of Vidar, StealC and related stealers'; }
+      else if (q.headers.buildid || q.headers['build-id'] || (/\/(joinsystem|contact|sendlog)\b/i.test(uri) && /^curl\//i.test(ua))) { fam = 'Atomic macOS Stealer (AMOS) family'; why = 'curl posting to ' + uri.split('?')[0] + (q.headers.buildid ? ' with a BuildID header' : '') + ', as AMOS, Poseidon and Banshee do'; }
+      // the stolen data itself
+      const zn = zipNames(q.body);
+      parts.forEach(p => { if (p.data && p.data[0] === 0x50 && p.data[1] === 0x4b) zipNames(p.data).forEach(n => zn.push(n)); });
+      const names = [...new Set(zn.concat(parts.filter(p => p.filename).map(p => p.filename)))];
+      const loot = lootOf(names);
+      const report = STEALER_REPORT.test(bodyTxt.slice(0, 65536));
+      const isLoot = loot.strong.length >= 2 || (loot.strong.length >= 1 && loot.hit.length >= 3) || (report && q.body.length > 200);
+      if (!fam && !isLoot) continue;
+      const v = st.a, srv = named(st.b, host);
+      victim(v).servers.add(st.b); victim(v).sent += q.body.length;
+      if (fam) {
+        victim(v).fam.add(fam);
+        const evq = ev.concat(st.pk.slice(0, 3));
+        add({ type: 'stealercheckin', title: fam + ' check-in to ' + (host || st.b), sev: 'high', stage: 'c2', tech: 'T1071.001', techName: 'Application Layer Protocol: Web Protocols', src: v, dst: st.b, dport: st.bp, count: 1, stealer: fam,
+          summary: v + ' sent ' + q.method + ' ' + uri.split('?')[0] + ' to ' + srv + ' with ' + why + '. This is how the stealer registers the victim with its panel and fetches its settings.',
+          details: [['Family', fam], ['Server', srv + ':' + st.bp], ['Request', q.method + ' ' + uri.slice(0, 160)], ['Fields', [...fields].slice(0, 20).join(', ') || '—'], ['Client', ua || '—']], ev: evq });
+        step(v, 'c2', 'T1071.001', 'Web Protocols', 'Checked in with the stealer\'s panel at ' + srv + ' (' + fam + ').', evq, true);
+      }
+      if (isLoot) {
+        const credLoot = loot.strong.length > 0 || /\bpassword\s*:/i.test(bodyTxt.slice(0, 65536));
+        const shown = (loot.hit.length ? loot.hit : names).slice(0, 14);
+        add({ type: 'stealerloot', title: credLoot ? 'Stolen ' + (loot.strong.some(n => /wallet|metamask|exodus|electrum|seed/i.test(n)) ? 'passwords, cookies and wallets' : 'passwords and cookies') + ' uploaded to ' + (host || st.b) : 'Victim profile uploaded to ' + (host || st.b), sev: credLoot ? 'critical' : 'high', stage: 'exfil', tech: 'T1041', techName: 'Exfiltration Over C2 Channel', src: v, dst: st.b, dport: st.bp, count: names.length || 1, stealer: fam,
+          summary: v + ' uploaded ' + fmtBytes(q.body.length) + ' to ' + srv + '. ' + (!credLoot ? 'It is a report on the victim (' + (shown.length ? shown.join(', ') + ': ' : '') + 'user and computer name, system details' + (/proclist|process/i.test(names.join(' ') + bodyTxt.slice(0, 4096)) ? ', running programs' : '') + '), the first thing banking trojans and stealers send home so the operator can decide what to take next.' : loot.hit.length ? 'The upload holds ' + loot.hit.length + ' files named like a stealer log (' + shown.slice(0, 5).map(n => n.split(/[\\/]/).pop()).join(', ') + (loot.hit.length > 5 ? ', …' : '') + '): saved browser passwords, session cookies and other secrets read from this computer.' : 'It is a stealer report: user name, computer name and system details followed by the stolen accounts.') + ' Treat every password and logged-in session on ' + v + ' as stolen.',
+          details: [['Server', srv + ':' + st.bp], ['Request', q.method + ' ' + uri.slice(0, 160)], ['Size', fmtBytes(q.body.length)], ['Stolen files', shown.join('\n') || '—'], ['Files in the upload', new Set(zn.length ? zn : names).size]], ev: ev.concat(st.pk.slice(0, 200)) });
+        const creds = loot.hit.filter(n => /password|login ?data|keychain|autofill|credit|card/i.test(n)).length, cook = loot.hit.filter(n => /cookie/i.test(n)).length, wal = loot.hit.filter(n => /wallet|metamask|exodus|electrum|seed/i.test(n)).length, chat = loot.hit.filter(n => /discord|telegram|tdata|steam|filezilla|token/i.test(n)).length;
+        if (credLoot) victim(v).confirmed = true;
+        if (!credLoot) step(v, 'disc', 'T1082', 'System Information Discovery', 'Collected the user and computer name and system details' + (/proclist|process/i.test(names.join(' ')) ? ', and the list of running programs' : '') + '.', ev);
+        if (creds || (credLoot && report)) step(v, 'cred', 'T1555.003', 'Credentials from Web Browsers', 'Read the passwords saved in its browsers' + (creds ? ' (' + loot.hit.filter(n => /password|login ?data|keychain|autofill|credit|card/i.test(n)).slice(0, 3).map(n => n.split(/[\\/]/).pop()).join(', ') + ')' : '') + '.', ev, true);
+        if (cook) step(v, 'cred', 'T1539', 'Steal Web Session Cookie', 'Took ' + cook + ' cookie file' + (cook > 1 ? 's' : '') + ': logged-in sessions that work without the password or 2FA.', ev, true);
+        if (wal) step(v, 'cred', 'T1005', 'Data from Local System', 'Copied crypto-wallet data (' + loot.hit.filter(n => /wallet|metamask|exodus|electrum|seed/i.test(n)).slice(0, 3).map(n => n.split(/[\\/]/).pop()).join(', ') + ').', ev, true);
+        if (chat) step(v, 'cred', 'T1528', 'Steal Application Access Token', 'Took chat, gaming or FTP app sessions (' + loot.hit.filter(n => /discord|telegram|tdata|steam|filezilla|token/i.test(n)).slice(0, 3).map(n => n.split(/[\\/]/).pop()).join(', ') + ').', ev, true);
+        if (zn.length) step(v, 'exfil', 'T1560', 'Archive Collected Data', 'Packed ' + zn.length + ' files into a zip archive.', ev);
+        step(v, 'exfil', 'T1041', 'Exfiltration Over C2 Channel', 'Sent ' + fmtBytes(q.body.length) + ' of stolen data to ' + srv + ' over HTTP.', ev, true);
+      }
+    }
+  }
+  for (const o of dlls.values()) {
+    if (o.names.size < 3) continue;
+    victim(o.src).fam.add('Vidar / StealC'); victim(o.src).servers.add(o.dst); victim(o.src).confirmed = true;
+    add({ type: 'stealerdll', title: 'Browser-decryption DLLs downloaded from ' + (o.host || o.dst), sev: 'critical', stage: 'cred', tech: 'T1555.003', techName: 'Credentials from Password Stores: Credentials from Web Browsers', src: o.src, dst: o.dst, count: o.names.size, stealer: 'Vidar / StealC',
+      summary: o.src + ' downloaded ' + [...o.names].join(', ') + ' from ' + named(o.dst, o.host) + '. These are the Firefox and SQLite libraries that Vidar, StealC and Mars Stealer fetch to open and decrypt the browser\'s password and cookie databases.',
+      details: [['Server', named(o.dst, o.host)], ['Libraries', [...o.names].join('\n')]], ev: o.ev });
+    step(o.src, 'cred', 'T1555.003', 'Credentials from Web Browsers', 'Downloaded ' + o.names.size + ' DLLs used to decrypt browser passwords and cookies.', o.ev, true);
+    // the generic "suspicious download" for each DLL says less than this; fold them in
+    const evs = new Set(o.ev);
+    for (let k = D.length - 1; k >= 0; k--) if (D[k].type === 'download' && D[k].src === o.src && D[k].dst === o.dst && (D[k].ev.some(i => evs.has(i)) || STEALER_DLLS.test((D[k].details[0] || [])[1] || ''))) D.splice(k, 1);
+  }
+
+  // ---- email and FTP reports (Agent Tesla, Snake Keylogger, 404 Keylogger) ----
+  for (const st of cap.streams) {
+    if (st.l4 !== 'TCP' || !st.payload || !(st.proto === 'SMTP' || [25, 587, 2525].includes(st.bp))) continue;
+    const R = reassemble(cap, st), t = latin(R.a.buf, 0, R.a.buf.length, 1 << 20);
+    const subj = (t.match(/^subject:\s*(.+)$/im) || [])[1] || '', atts = (t.match(/filename\*?="?([^";\r\n]+)/gi) || []).map(x => x.replace(/^filename\*?="?/i, ''));
+    let body = t; const b64 = t.match(/content-transfer-encoding:\s*base64\r?\n(?:[^\r\n]+\r?\n)*\r?\n([A-Za-z0-9+/=\r\n]{40,})/i);
+    if (b64) { try { body += '\n' + atob(b64[1].replace(/\s+/g, '').slice(0, 200000)); } catch (e) {} }
+    const tag = AGENTTESLA_NAME.test(subj.trim()) || atts.some(a => AGENTTESLA_NAME.test(a)), rep = STEALER_REPORT.test(body), snake = /snake keylogger|\| snake\b/i.test(t);
+    if (!(tag && (rep || atts.length)) && !(rep && /password|cookie|keylog|screenshot/i.test(body)) && !snake) continue;
+    const fam = snake ? 'Snake Keylogger' : 'Agent Tesla family';
+    const kind = /^KL_/i.test(subj) ? 'keystrokes' : /^SC_/i.test(subj) ? 'a screenshot' : /^(CO|CK)_/i.test(subj) ? 'cookies' : /^CL_/i.test(subj) ? 'clipboard contents' : 'saved passwords';
+    const to = (t.match(/^rcpt to:\s*<?([^>\r\n]+)/im) || [])[1] || '';
+    victim(st.a).fam.add(fam); victim(st.a).servers.add(st.b); victim(st.a).sent += st.ab; victim(st.a).confirmed = true;
+    const ev = st.pk.slice(0, 200);
+    add({ type: 'stealermail', title: 'Stolen ' + kind + ' emailed out (' + fam + ')', sev: 'critical', stage: 'exfil', tech: 'T1048.003', techName: 'Exfiltration Over Unencrypted Non-C2 Protocol', src: st.a, dst: st.b, dport: st.bp, count: 1, stealer: fam,
+      summary: st.a + ' sent an email through ' + named(st.b) + (to ? ' to ' + to : '') + ' with the subject "' + subj.slice(0, 80) + '"' + (atts.length ? ' and attachment ' + atts.slice(0, 2).join(', ') : '') + '. ' + fam + ' mails its stolen ' + kind + ' to the attacker this way, with the victim\'s user and computer name in the subject.',
+      details: [['Subject', subj || '—'], ['Recipient', to || '—'], ['Attachments', atts.join('\n') || '—'], ['Mail server', named(st.b) + ':' + st.bp], ['Size', fmtBytes(st.ab)]], ev });
+    step(st.a, 'cred', 'T1555', 'Credentials from Password Stores', 'Collected ' + kind + ' from this computer.', ev, true);
+    step(st.a, 'exfil', 'T1048.003', 'Exfiltration Over Unencrypted Non-C2 Protocol', 'Emailed them to ' + (to || 'the attacker') + ' via ' + named(st.b) + '.', ev, true);
+  }
+  for (const r of pk) {
+    const s = r.s; if (s.proto !== 'FTP' || !s.txt || !s.dirA) continue;
+    const m = s.txt.match(/^STOR\s+(.+?)\s*$/im); if (!m) continue;
+    const nm = m[1].split(/[\\/]/).pop();
+    if (!AGENTTESLA_NAME.test(nm) && !(STEALER_LOOT_STRONG.test(nm) && /\.(html?|txt|zip|rar|7z)$/i.test(nm))) continue;
+    const fam = AGENTTESLA_NAME.test(nm) ? 'Agent Tesla family' : 'Info-stealer';
+    victim(s.src).fam.add(fam); victim(s.src).servers.add(s.dst); victim(s.src).confirmed = true;
+    const what = /^KL_/i.test(nm) ? 'keystrokes' : /^SC_/i.test(nm) ? 'a screenshot' : /^(CO|CK)_/i.test(nm) ? 'cookies' : /^CL_/i.test(nm) ? 'clipboard contents' : 'saved passwords';
+    step(s.src, 'cred', /^KL_/i.test(nm) ? 'T1056.001' : 'T1555', /^KL_/i.test(nm) ? 'Input Capture: Keylogging' : 'Credentials from Password Stores', 'Collected ' + what + ' from this computer.', [r.i], true);
+    add({ type: 'stealerftp', title: 'Stolen data uploaded over FTP: ' + nm, sev: 'critical', stage: 'exfil', tech: 'T1048.003', techName: 'Exfiltration Over Unencrypted Non-C2 Protocol', src: s.src, dst: s.dst, dport: 21, count: 1, stealer: fam,
+      summary: s.src + ' uploaded "' + nm + '" to the FTP server ' + named(s.dst) + '. ' + (AGENTTESLA_NAME.test(nm) ? 'The name (a PW_/KL_/SC_ prefix with the user and computer name) is how Agent Tesla and its clones label stolen passwords, keystrokes and screenshots.' : 'The file name matches stolen credential data.'),
+      details: [['File', nm], ['FTP server', named(s.dst)]], ev: [r.i] });
+    step(s.src, 'exfil', 'T1048.003', 'Exfiltration Over Unencrypted Non-C2 Protocol', 'Uploaded ' + nm + ' to the FTP server ' + named(s.dst) + '.', [r.i], true);
+  }
+
+  // ---- RedLine / META: WCF net.tcp channel to an outside server ----
+  for (const st of cap.streams) {
+    if (st.l4 !== 'TCP' || !outward(st) || st.ab < 64) continue;
+    let via = '', ent = false, ev = [];
+    for (const i of st.pk.slice(0, 40)) { const s = pk[i].s; if (!s.pll || !s.dirA) continue; const t = payloadText(cap, i, 2048); const m = t.match(/net\.tcp:\/\/[\w.\-:]+\/?[\w\-/]*/i); if (m && !via) { via = m[0]; ev.push(i); } if (/tempuri\.org\/Entity\/Id\d+|\/Entity\/Id\d+|ScanningArgs|ScanResult/i.test(t)) { ent = true; ev.push(i); } }
+    if (!via) continue;
+    const fam = ent ? 'RedLine Stealer' : 'RedLine / META Stealer (likely)';
+    victim(st.a).fam.add(fam); victim(st.a).servers.add(st.b); victim(st.a).sent += st.ab; if (ent) victim(st.a).confirmed = true;
+    ev = [...new Set(ev.concat(st.pk.slice(0, 120)))].sort((a, b) => a - b);
+    add({ type: 'redline', title: fam + ' channel to ' + named(st.b) + ':' + st.bp, sev: ent ? 'critical' : 'high', stage: 'c2', tech: 'T1071', techName: 'Application Layer Protocol', src: st.a, dst: st.b, dport: st.bp, count: st.pk.length, stealer: fam,
+      summary: st.a + ' opened a .NET WCF session (' + via + ') to an internet server and sent it ' + fmtBytes(st.ab) + '. ' + (ent ? 'The messages use RedLine\'s "Entity/Id" contract, so this is the stealer receiving its settings and uploading the stolen data.' : 'RedLine and META Stealer talk to their panel this way; ordinary software almost never uses WCF net.tcp across the internet.'),
+      details: [['Endpoint', via], ['Server', named(st.b) + ':' + st.bp], ['Sent', fmtBytes(st.ab)], ['Received', fmtBytes(st.ba)]], ev });
+    step(st.a, 'c2', 'T1071', 'Application Layer Protocol', 'Talked to the ' + fam + ' panel at ' + named(st.b) + ' over WCF net.tcp.', ev, true);
+    step(st.a, 'exfil', 'T1041', 'Exfiltration Over C2 Channel', 'Sent ' + fmtBytes(st.ab) + ' to that panel.', ev, ent);
+  }
+
+  // ---- web services stealers use as a drop: Telegram bots, Discord webhooks, file-sharing sites ----
+  const web = new Map();
+  for (const st of cap.streams) {
+    if (st.l4 !== 'TCP' || !outward(st)) continue;
+    const r0 = pk[st.pk[0]]; let nm = '';
+    for (const i of st.pk.slice(0, 8)) { const s = pk[i].s; if (s.sni) { nm = s.sni; break; } if (s.http && s.http.host) { nm = s.http.host; break; } }
+    nm = (nm || ipName.get(st.b) || '').toLowerCase().replace(/:\d+$/, '');
+    let kind = '';
+    if (/(^|\.)api\.telegram\.org$/.test(nm)) kind = 'telegram';
+    else if (FILE_SHARE.test(nm) && st.ab >= 20480) kind = 'fileshare';
+    else if (/(^|\.)discord(app)?\.com$/.test(nm) && st.pk.some(i => pk[i].s.http && /\/api\/webhooks\//i.test(pk[i].s.http.uri || ''))) kind = 'discord';
+    if (!kind) continue;
+    const o = get(web, st.a + '|' + kind, () => ({ src: st.a, kind, names: new Set(), ips: new Set(), up: 0, ev: [], t: r0.t }));
+    o.names.add(nm); o.ips.add(st.b); o.up += st.ab; o.ev.push(...st.pk.slice(0, 30));
+  }
+  const WEB = { telegram: ['Telegram Bot API', 'T1567', 'Exfiltration Over Web Service', 'Stealers such as Agent Tesla, Snake, Phemedrone and many Python stealers send their logs to a Telegram bot'], discord: ['Discord webhook', 'T1567', 'Exfiltration Over Web Service', 'Discord token grabbers and many stealers post the stolen data to a Discord webhook'], fileshare: ['file-sharing site', 'T1567.002', 'Exfiltration to Cloud Storage', 'Stealers upload their zipped log to an anonymous file-sharing site and send the link to the attacker'] };
+  for (const o of web.values()) {
+    const [label, tech, techName, why] = WEB[o.kind], other = hosts.has(o.src) && hosts.get(o.src).strong;
+    const sev = other ? 'high' : o.kind === 'fileshare' && o.up >= 102400 ? 'medium' : o.kind === 'discord' ? 'high' : 'medium';
+    add({ type: 'stealerweb', title: 'Upload to ' + label + ' (' + [...o.names].join(', ') + ')', sev, stage: 'exfil', tech, techName, src: o.src, dst: [...o.ips][0], count: o.ev.length,
+      summary: o.src + ' sent ' + fmtBytes(o.up) + ' to ' + [...o.names].join(', ') + '. ' + why + '. ' + (other ? 'The same host shows other stealer activity, so this is likely where the stolen data went.' : 'On its own this can be legitimate; check which program on ' + o.src + ' made the connection.'),
+      details: [['Service', [...o.names].join(', ')], ['Addresses', [...o.ips].join(', ')], ['Uploaded', fmtBytes(o.up)]], ev: o.ev });
+    if (other || o.kind === 'discord') step(o.src, 'exfil', tech, techName, 'Sent ' + fmtBytes(o.up) + ' to a ' + label + ' (' + [...o.names].join(', ') + ').', o.ev, false);
+    else victim(o.src).weak = (victim(o.src).weak || 0) + 1;
+  }
+
+  // ---- verdict: one infection per host, explained tactic by tactic ----
+  // a C2 address read from a blockchain, then that C2 (often after a scripted public-IP check) is stealer tradecraft even when the upload is encrypted
+  for (const d of D) if (d.type === 'etherhiding' && D.some(x => x.src === d.src && (x.type === 'c2conn' || (x.type === 'iplookup' && x.sev !== 'low')))) { const h = victim(d.src); h.likely = true; D.filter(x => x.src === d.src && x.type === 'c2conn').forEach(x => h.servers.add(x.dst)); }
+  for (const [v, h] of hosts) {
+    // earlier detections on the same host (public-IP lookup, EtherHiding, C2) complete the picture
+    for (const d of D) {
+      if (d.src !== v) continue;
+      if (d.type === 'iplookup') step(v, 'disc', 'T1016', 'System Network Configuration Discovery', 'Looked up its own public address (' + d.dst + ') to tag the victim\'s country.', d.ev);
+      if (d.type === 'etherhiding') step(v, 'c2', 'T1102.001', 'Dead Drop Resolver', 'Read its C2 address from a blockchain (' + d.dst + ').', d.ev, true);
+      if (d.type === 'c2conn') step(v, 'c2', 'T1071.001', 'Web Protocols', 'Connected to its C2 ' + d.title.replace(/^Likely C2: /, '') + '.', d.ev, true);
+      if (d.type === 'download' || d.type === 'tftpexe') step(v, 'exec', 'T1105', 'Ingress Tool Transfer', d.title + '.', d.ev);
+    }
+    const sure = h.confirmed || h.steps.some(s => s.k === 'cred');
+    if (!h.likely && (!h.strong || (h.strong < 2 && !sure))) continue;
+    const seen = new Set(); h.steps = h.steps.filter(s => { const k = s.k + s.tech + s.text; if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => STAGES.findIndex(x => x.k === a.k) - STAGES.findIndex(x => x.k === b.k) || a.t - b.t);
+    const fam = [...h.fam].filter(f => f !== 'Info-stealer' && ![...h.fam].some(g => g !== f && f.includes(g)));
+    const ev = [...new Set(h.ev)].sort((a, b) => a - b);
+    const tactics = [...new Set(h.steps.map(s => s.k))].map(k => STAGES.find(x => x.k === k).name);
+    add({ type: 'stealer', title: (sure ? 'Info-stealer infection on ' : 'Likely info-stealer infection on ') + v + (fam.length ? ' (' + fam.join(', ') + ')' : ''), sev: sure ? 'critical' : 'high', sure, stage: 'cred', tech: 'T1555', techName: 'Credentials from Password Stores', src: v, dst: [...h.servers].filter(isIp)[0] || [...h.servers][0] || '', count: h.steps.length, stealer: fam.join(', ') || 'Info-stealer',
+      chain: h.steps.map(s => ({ k: s.k, tactic: STAGES.find(x => x.k === s.k).name, tech: s.tech, techName: s.techName, text: s.text })), t0: pk[ev[0]].t, t1: pk[ev[ev.length - 1]].t,
+      summary: v + (sure ? ' is infected with an info-stealer' : ' behaves like a host running an info-stealer') + (fam.length ? ' (' + fam.join(', ') + ')' : '') + '. It went through ' + tactics.length + ' tactic' + (tactics.length > 1 ? 's' : '') + ': ' + tactics.join(' → ') + '. ' + (h.sent ? fmtBytes(h.sent) + ' of stolen data left the network. ' : sure ? '' : 'The upload itself is encrypted, so the stolen files are not visible here; assume the usual haul: browser passwords, cookies, keychain and wallets. ') + 'Change every password saved on that computer from a clean device, sign out all web sessions, move any crypto funds, then wipe and reinstall the computer.',
+      details: h.steps.map((s, i) => [(i + 1) + '. ' + STAGES.find(x => x.k === s.k).name + ' (' + s.tech + ')', s.text]).concat([['Servers', [...h.servers].map(x => named(x)).join('\n') || '—']]), ev: ev.slice(0, 600) });
   }
 }
 
@@ -2708,7 +2989,7 @@ function buildAttackFlow(cap, D) {
   const actor = (id, kind) => { if (!id) return; let a = actors.get(id); if (!a) { a = { id, roles: new Set(), first: Infinity, sev: 0 }; actors.set(id, a); } if (kind) a.roles.add(kind); return a; };
   const steps = [];
   const c2s = new Set();
-  D.forEach(d => { if (['beacon', 'shell', 'badport', 'exfil', 'xworm', 'rathb', 'c2conn'].includes(d.type) && isIp(d.dst) && !isPrivate(d.dst)) c2s.add(d.dst); });
+  D.forEach(d => { if (['beacon', 'shell', 'badport', 'exfil', 'xworm', 'rathb', 'c2conn', 'stealercheckin', 'stealerloot', 'stealerdll', 'stealermail', 'stealerftp', 'redline'].includes(d.type) && isIp(d.dst) && !isPrivate(d.dst)) c2s.add(d.dst); });
   const malSrc = new Set(D.filter(d => d.type === 'download' && isIp(d.dst) && !isPrivate(d.dst) && !c2s.has(d.dst)).map(d => d.dst));
   for (const d of D) {
     if (d.type === 'cleartext' && SEV_RANK[d.sev] < 3) { /* still include */ }
@@ -2735,7 +3016,7 @@ function buildAttackFlow(cap, D) {
     else if (asSrc.some(s => WORM_TYPES.has(s.d.type))) a.role = 'Attacker';
     else if (priv && asDst.some(s => s.d.infects)) a.role = 'Compromised host';
     else if (asSrc.some(s => s.d.type === 'httpflood')) a.role = 'Attacker';
-    else if (priv && asSrc.some(s => ['lateral', 'beacon', 'shell', 'exfil', 'dnstunnel', 'sweep', 'hscan', 'xworm', 'rathb', 'c2conn', 'etherhiding'].includes(s.d.type)) || (asSrc.some(s => s.d.type === 'download') && asSrc.length > 1 && asSrc.some(s => s.d.type !== 'download' && s.d.type !== 'cleartext'))) a.role = 'Compromised host';
+    else if (priv && asSrc.some(s => ['lateral', 'beacon', 'shell', 'exfil', 'dnstunnel', 'sweep', 'hscan', 'xworm', 'rathb', 'c2conn', 'etherhiding', 'stealer', 'stealercheckin', 'stealerloot', 'stealerdll', 'stealermail', 'stealerftp', 'redline'].includes(s.d.type)) || (asSrc.some(s => s.d.type === 'download') && asSrc.length > 1 && asSrc.some(s => s.d.type !== 'download' && s.d.type !== 'cleartext'))) a.role = 'Compromised host';
     else if (priv && asSrc.some(s => s.d.type === 'download')) a.role = 'At-risk host';
     else if (priv && asSrc.some(s => s.d.type === 'arpspoof')) a.role = 'Rogue insider';
     else if (asDst.length && priv) a.role = 'Victim';
@@ -2760,6 +3041,8 @@ function buildAttackFlow(cap, D) {
   if (comp.length) story += '.';
   const worms = D.filter(d => d.type === 'worm');
   if (worms.length) story += ' A worm spread through the network (' + [...new Set(worms.map(d => d.worm.fam))].join(', ') + '): ' + worms.map(d => d.src + ' → ' + (d.worm.vics.length ? d.worm.vics.join(', ') : d.worm.swept + ' addresses')).join('; ') + '.';
+  const steal = D.filter(d => d.type === 'stealer');
+  if (steal.length) story += ' ' + steal.map(d => d.src + (d.sure ? ' is running' : ' is likely running') + ' an info-stealer' + (d.stealer && d.stealer !== 'Info-stealer' ? ' (' + d.stealer + ')' : '')).join('; ') + ' that took saved passwords and sessions and sent them out.';
   const ai = lanes.filter(l => l.role === 'AI model API').map(l => cap.llmIps.get(l.id) || l.id);
   if (ai.length) story += ' An AI agent appears to be steering the attack through ' + ai.join(', ') + '.';
   return { lanes, steps, stages, story };
@@ -3253,7 +3536,7 @@ function setCapture(cap) {
 }
 
 /* ---------- start page and back ---------- */
-const VIEWS = ['overview', 'threats', 'conversations', 'packets', 'artifacts', 'insights'];
+const VIEWS = ['overview', 'stats', 'threats', 'conversations', 'packets', 'artifacts', 'insights'];
 function showApp(on) {
   if (typeof capHideQuiet === 'function') capHideQuiet();
   $('#landing').classList.toggle('on', !on);
@@ -3305,7 +3588,7 @@ function render() {
   const v = S.view;
   if (!S.dirty[v]) return;
   S.dirty[v] = 0;
-  ({ overview: renderOverview, threats: renderThreats, conversations: renderConversations, packets: renderPackets, artifacts: renderArtifacts, insights: renderInsights })[v]();
+  ({ overview: renderOverview, stats: renderStats, threats: renderThreats, conversations: renderConversations, packets: renderPackets, artifacts: renderArtifacts, insights: renderInsights })[v]();
 }
 
 /* ---------- filtering ---------- */
@@ -3508,7 +3791,7 @@ function applyFilter() {
   renderChips();
   updateClearAll();
   drawStrip();
-  S.dirty = { overview: 1, conversations: 1, packets: 1, insights: 1, threats: S.dirty.threats ?? 1, artifacts: S.dirty.artifacts ?? 1 };
+  S.dirty = { overview: 1, stats: 1, conversations: 1, packets: 1, insights: 1, threats: S.dirty.threats ?? 1, artifacts: S.dirty.artifacts ?? 1 };
   if (S.sel >= 0 && idx && !idx.includes(S.sel)) S.sel = -1;
   render();
 }
@@ -3891,6 +4174,10 @@ function aiSignsHtml(d) {
     <ol class="aisigns">${d.signs.map((g, k) => `<li><div class="ais-h"><b>${esc(g.name)}</b>${g.strong ? '<span class="aistrong">strong sign</span>' : ''}<span class="sp"></span><button class="btn sm" data-ais="${d.id}:${k}">${SVGI(IC.filter, 13)}Show ${fmtNum(g.ev.length)} packet${g.ev.length > 1 ? 's' : ''}</button></div><p>${esc(g.detail)}</p></li>`).join('')}</ol>
     <p class="hint aino">No single sign proves an AI is at the keyboard: fast scripts share some of them. Strong signs are ones ordinary scanners rarely show; a verdict needs at least one.</p></div>`;
 }
+// an infection told tactic by tactic: what the malware did, the ATT&CK technique, and what that tactic means
+function chainHtml(d) {
+  return `<ol class="chain">${d.chain.map(c => `<li><span class="tag">${esc(c.tactic)}</span><div><b>${esc(c.text)}</b><span class="hint"><a href="${techUrl(c.tech)}" target="_blank" rel="noopener">${esc(c.tech)} ${esc(c.techName)}</a>. ${esc(TACTIC_HELP[c.k])}</span></div></li>`).join('')}</ol>`;
+}
 function drawDetections() {
   const cap = S.cap, D = cap.threats.filter(d => (!S.stage || d.stage === S.stage) && (!S.sevF || d.sev === S.sevF));
   $('#detcount').textContent = D.length + ' shown' + (S.stage ? ' · ' + STAGES.find(s => s.k === S.stage).name : '') + (S.sevF ? ' · ' + SEV_LABEL[S.sevF] : '');
@@ -3899,7 +4186,7 @@ function drawDetections() {
     <span class="stepn">${stepNo.get(d.id)}</span><div class="tline">${sevBadge(d.sev)}<h4>${esc(d.title)}</h4><span class="hint num">+${fmtRel(d.t0 - cap.t0, cap.dur)}${d.t1 > d.t0 + 0.5 ? ' to +' + fmtRel(d.t1 - cap.t0, cap.dur) : ''}, ${clock(d.t0).slice(0, 8)}</span></div>
     <div class="meta"><span class="flow">${esc(d.src)} ${roleTag(d.src)} ${SVGI(IC.arrow, 14)} ${esc(d.dst)}${d.dport ? ':' + d.dport : ''} ${roleTag(d.dst)}</span><span class="tag">${esc(STAGES.find(s => s.k === d.stage).name)}</span><a class="tag" href="${techUrl(d.tech)}" target="_blank" rel="noopener"><b style="font-weight:650">${esc(d.tech)}</b> ${esc(d.techName)} ${SVGI(IC.ext, 11)}</a></div>
     <p>${esc(d.summary)}</p>
-    ${d.signs ? aiSignsHtml(d) : `<dl>${d.details.map(([k, v]) => `<dt>${esc(k)}</dt><dd ${k === 'Password' && d.secret ? 'data-secret' : ''}>${esc(v)}</dd>`).join('')}</dl>`}
+    ${d.chain ? chainHtml(d) : ''}${d.signs ? aiSignsHtml(d) : d.chain ? '' : `<dl>${d.details.map(([k, v]) => `<dt>${esc(k)}</dt><dd ${k === 'Password' && d.secret ? 'data-secret' : ''}>${esc(v)}</dd>`).join('')}</dl>`}
     <div class="acts"><button class="btn sm" data-ev="${d.id}">${SVGI(IC.filter, 13)}Show ${fmtNum(d.ev.length)} packet${d.ev.length > 1 ? 's' : ''}</button>${d.stream !== undefined ? `<button class="btn sm" data-fs="${d.stream}">${SVGI(IC.stream, 13)}Follow stream</button>` : ''}${d.secret ? `<button class="btn sm ghost" data-rev="${d.id}">${SVGI(IC.eye, 13)}Reveal password</button>` : ''}</div>
   </div>`).join('') || '<div class="empty">No detections match these filters</div>';
   $('#dets').onclick = e => {
@@ -3969,6 +4256,150 @@ window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('#dzf').classList.remove('on'); $('#drop').classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
 let rzT; window.addEventListener('resize', () => { moveTabPill(true); clearTimeout(rzT); rzT = setTimeout(() => { drawSpecimen(); if (!S.cap) return; drawStrip(); drawSpecimen(); if (S.view === 'overview') { drawTimeline(); drawSizes(); } if (S.view === 'threats') drawSequence(); if (S.view === 'packets') drawRows(); }, 150); });
 if (document.fonts) document.fonts.ready.then(() => moveTabPill(true));
+
+/* ===================== STATISTICS ===================== */
+// More numbers about the capture (respecting the filters), two radar charts, a host-by-time heatmap and
+// plain-words explanations of the ATT&CK tactics the detections fall under.
+const ENC_PROTOS = new Set(['TLS', 'QUIC', 'SSH', 'DoT', 'SMTPS', 'IMAPS', 'POP3S', 'LDAPS', 'WireGuard', 'OpenVPN', 'ISAKMP', 'IPsec', 'ESP', 'RDP']);
+function statsOf(cap) {
+  const pk = cap.pk, idx = S.idx, n = idx ? idx.length : pk.length;
+  const X = { bytes: 0, n: 0, enc: 0, ipBytes: 0, dir: { internal: 0, out: 0, in: 0, transit: 0 }, ipv: { IPv4: 0, IPv6: 0, 'Not IP': 0 }, l4: { TCP: 0, UDP: 0, ICMP: 0, Other: 0 },
+    small: 0, dnsQ: new Map(), rcode: new Map(), dnsQs: 0, dnsR: 0, nx: 0, tlsv: new Map(), alpn: new Map(), hello: 0, methods: new Map(), status: new Map(), uas: new Map(), httpN: 0, streams: new Set() };
+  const inc = (m, k, v) => m.set(k, (m.get(k) || 0) + (v || 1));
+  for (let k = 0; k < n; k++) {
+    const r = pk[idx ? idx[k] : k], s = r.s, L = r.len;
+    X.n++; X.bytes += L; if (L <= 128) X.small++;
+    if (ENC_PROTOS.has(s.proto)) X.enc += L;
+    X.ipv[s.ipv === 4 ? 'IPv4' : s.ipv === 6 ? 'IPv6' : 'Not IP'] += L;
+    X.l4[s.l4 === 'TCP' ? 'TCP' : s.l4 === 'UDP' ? 'UDP' : s.icmp ? 'ICMP' : 'Other']++;
+    if (s.src && s.dst && isIp(s.src) && isIp(s.dst)) {
+      X.ipBytes += L; const a = isPrivate(s.src), b = isPrivate(s.dst);
+      X.dir[a && b ? 'internal' : a ? 'out' : b ? 'in' : 'transit'] += L;
+    }
+    if (s.st !== undefined) X.streams.add(s.st);
+    if (s.dns) { if (s.dns.qr) { X.dnsR++; inc(X.rcode, DNS_RCODES[s.dns.rcode] || 'Code ' + s.dns.rcode); if (s.dns.rcode === 3) X.nx++; } else { X.dnsQs++; if (s.dns.qs[0]) inc(X.dnsQ, s.dns.qs[0].type); } }
+    if (s.tlsHello === 'client') { X.hello++; inc(X.alpn, (s.alpn || 'none').split(',')[0]); }
+    if (s.tlsHello === 'server' && s.tlsv) inc(X.tlsv, s.tlsv);
+    if (s.http) { if (s.http.resp) { if (s.http.status) inc(X.status, Math.floor(s.http.status / 100) + 'xx'); } else { X.httpN++; inc(X.methods, s.http.method || '?'); if (s.http.ua) inc(X.uas, s.http.ua); } }
+  }
+  // flows: duration and size, and connection attempts nobody answered
+  X.dur = [0, 0, 0, 0, 0, 0]; X.size = [0, 0, 0, 0, 0, 0]; X.tcp = 0; X.dead = 0;
+  for (const id of X.streams) {
+    const st = cap.streams[id], d = st.t1 - st.t0, b = st.bytes;
+    X.dur[d < 0.1 ? 0 : d < 1 ? 1 : d < 10 ? 2 : d < 60 ? 3 : d < 600 ? 4 : 5]++;
+    X.size[b < 1024 ? 0 : b < 10240 ? 1 : b < 102400 ? 2 : b < 1048576 ? 3 : b < 10485760 ? 4 : 5]++;
+    if (st.l4 === 'TCP' && st.syn) { X.tcp++; if (!st.ba) X.dead++; }
+  }
+  return X;
+}
+
+// one radar: axes [{label, v (0..1), tip, k}], drawn as a single filled polygon over solid hairline rings
+function radarSvg(axes, o) {
+  const W = o.w, H = o.h, cx = W / 2, cy = H / 2 + 4, R = Math.min(W / 2 - 92, H / 2 - 34), N = axes.length;
+  const pt = (i, f) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N; return [cx + Math.cos(a) * R * f, cy + Math.sin(a) * R * f]; };
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(o.label)}">`;
+  for (const f of [0.25, 0.5, 0.75, 1]) s += `<polygon points="${axes.map((_, i) => pt(i, f).join(',')).join(' ')}" fill="none" stroke="var(--grid)" stroke-width="1"/>`;
+  axes.forEach((a, i) => { const [x, y] = pt(i, 1); s += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="var(--grid)"/>`; });
+  // ring values sit between the first two axes so they never collide with an axis label
+  if (o.rings) o.rings.forEach((t, k) => { const a = -Math.PI / 2 + Math.PI / N, f = (k + 1) / o.rings.length; s += `<text x="${cx + Math.cos(a) * R * f + 3}" y="${cy + Math.sin(a) * R * f + 3}" class="rdr-ring">${t}</text>`; });
+  const poly = axes.map((a, i) => pt(i, Math.max(0.015, Math.min(1, a.v))).join(',')).join(' ');
+  s += `<polygon points="${poly}" fill="${o.color}" fill-opacity=".16" stroke="${o.color}" stroke-width="2" stroke-linejoin="round"/>`;
+  axes.forEach((a, i) => {
+    const [x, y] = pt(i, Math.max(0.015, Math.min(1, a.v))), [lx, ly] = pt(i, 1.12);
+    const anchor = Math.abs(lx - cx) < 8 ? 'middle' : lx > cx ? 'start' : 'end';
+    if (a.v > 0) s += `<circle cx="${x}" cy="${y}" r="4.5" fill="${a.dot || o.color}" stroke="var(--panel)" stroke-width="2"/>`;
+    s += `<g class="rdr-ax" data-i="${i}"><text x="${lx}" y="${ly + 4}" text-anchor="${anchor}" class="${a.v > 0 ? 'on' : ''}">${esc(a.label)}</text>${a.val !== undefined ? `<text x="${lx}" y="${ly + 18}" text-anchor="${anchor}" class="rdr-v">${esc(a.val)}</text>` : ''}<circle cx="${pt(i, Math.max(0.015, Math.min(1, a.v)))[0]}" cy="${pt(i, Math.max(0.015, Math.min(1, a.v)))[1]}" r="14" fill="transparent"/></g>`;
+  });
+  return s + '</svg>';
+}
+function wireRadar(el, axes) {
+  $$('.rdr-ax', el).forEach(g => { const a = axes[+g.dataset.i]; g.onmousemove = e => tip(`<div class="tt-h">${esc(a.label)}</div>${a.tip}`, e); g.onmouseleave = untip; if (a.k) { g.style.cursor = 'pointer'; g.onclick = a.go; } });
+}
+
+function renderStats() {
+  const el = $('#view-stats'), cap = S.cap, A = S.A, X = statsOf(cap), D = cap.threats;
+  const pct = (a, b) => b ? a / b * 100 : 0, p1 = v => (v >= 10 || v === 0 ? v.toFixed(0) : v.toFixed(1)) + '%';
+  const kpi = (l, v, s) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  const ext = X.dir.out + X.dir.in;
+  // ---- traffic profile: every axis is a real percentage ----
+  const prof = [
+    { label: 'Encrypted', v: pct(X.enc, X.bytes) / 100, tip: `<div class="tt-r"><span>Bytes in TLS, QUIC, SSH and other encrypted protocols</span><b>${p1(pct(X.enc, X.bytes))}</b></div>` },
+    { label: 'Internet', v: pct(ext, X.ipBytes) / 100, tip: `<div class="tt-r"><span>Bytes to or from public addresses</span><b>${p1(pct(ext, X.ipBytes))}</b></div>` },
+    { label: 'Uploading', v: pct(X.dir.out, ext) / 100, tip: `<div class="tt-r"><span>Share of internet bytes sent out (high values can mean exfiltration or backups)</span><b>${p1(pct(X.dir.out, ext))}</b></div>` },
+    { label: 'UDP', v: pct(X.l4.UDP, X.n) / 100, tip: `<div class="tt-r"><span>Packets over UDP (DNS, QUIC, VoIP, games)</span><b>${p1(pct(X.l4.UDP, X.n))}</b></div>` },
+    { label: 'Small packets', v: pct(X.small, X.n) / 100, tip: `<div class="tt-r"><span>Packets of 128 bytes or less; scans and floods push this up</span><b>${p1(pct(X.small, X.n))}</b></div>` },
+    { label: 'Unanswered', v: pct(X.dead, X.tcp) / 100, tip: `<div class="tt-r"><span>TCP connection attempts that got no reply; scans and dead servers push this up</span><b>${p1(pct(X.dead, X.tcp))} of ${fmtNum(X.tcp)}</b></div>` },
+    { label: 'Failed lookups', v: pct(X.nx, X.dnsR) / 100, tip: `<div class="tt-r"><span>DNS answers saying the name does not exist; malware trying generated domains pushes this up</span><b>${p1(pct(X.nx, X.dnsR))} of ${fmtNum(X.dnsR)}</b></div>` },
+  ].map(a => ({ ...a, val: p1(a.v * 100) }));
+  // ---- tactics: detections per ATT&CK tactic, dot coloured by the worst severity ----
+  const per = STAGES.map(st => { const ds = D.filter(d => d.stage === st.k); const worst = ds.reduce((m, d) => Math.max(m, SEV_RANK[d.sev]), 0); return { st, ds, worst }; });
+  const maxN = Math.max(1, ...per.map(p => p.ds.length)), ringStep = Math.max(1, Math.ceil(maxN / 4)), ringMax = ringStep * 4;
+  const sevOfRank = r => Object.keys(SEV_RANK).find(k => SEV_RANK[k] === r);
+  const tac = per.map(p => ({ label: p.st.name, k: p.st.k, v: p.ds.length / ringMax, val: p.ds.length ? String(p.ds.length) : '', dot: p.worst ? `var(${SEV_VAR[sevOfRank(p.worst)]})` : null,
+    tip: `<div class="tt-r"><span>${esc(TACTIC_HELP[p.st.k])}</span></div><div class="tt-r"><span>Detections</span><b>${p.ds.length}${p.worst ? ', worst ' + SEV_LABEL[sevOfRank(p.worst)].toLowerCase() : ''}</b></div>${p.ds.length ? '<div class="hint" style="margin-top:4px">Click to see them in Threats</div>' : ''}`,
+    go: p.ds.length ? () => { S.stage = p.st.k; S.sevF = null; S.dirty.threats = 1; go('threats'); } : null }));
+  const seen = per.filter(p => p.ds.length);
+  const sevCount = ['critical', 'high', 'medium', 'low'].map(k => [k, D.filter(d => d.sev === k).length]);
+  const top = (m, k) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, k);
+  const bars = (rows, tot, opt = {}) => { const max = Math.max(1, ...rows.map(r => r[1])); return rows.map(([nm, v, c]) => barRow({ name: nm, segs: [{ v, c: c || 'var(--s1)' }], max, value: opt.bytes ? fmtBytes(v) : fmtNum(v), sub: tot ? p1(pct(v, tot)) : '', extra: opt.mono ? { mono: 1 } : null })).join('') || `<div class="empty">${opt.empty || 'None in this view'}</div>`; };
+  el.innerHTML = `<div class="kpis">
+    ${kpi('Encrypted traffic', p1(pct(X.enc, X.bytes)), fmtBytes(X.enc) + ' of ' + fmtBytes(X.bytes))}
+    ${kpi('Internet traffic', p1(pct(ext, X.ipBytes)), fmtBytes(X.dir.out) + ' out, ' + fmtBytes(X.dir.in) + ' in')}
+    ${kpi('Avg packet', Math.round(X.bytes / Math.max(1, X.n)) + '<small>B</small>', p1(pct(X.small, X.n)) + ' are 128 B or less')}
+    ${kpi('DNS queries', fmtNum(X.dnsQs), X.nx ? fmtNum(X.nx) + ' answered "no such name"' : 'no failed lookups')}
+    ${kpi('TLS handshakes', fmtNum(X.hello), X.tlsv.size ? 'mostly ' + top(X.tlsv, 1)[0][0] : 'no server hellos seen')}
+    ${kpi('Unanswered connections', fmtNum(X.dead), 'of ' + fmtNum(X.tcp) + ' TCP attempts')}
+  </div>
+  <div class="grid" style="margin-top:16px">
+    <div class="card c6"><div class="card-h"><h3>Attack tactics</h3><span class="sub">detections per MITRE ATT&amp;CK tactic, for the whole capture</span></div><div class="card-b"><div class="chart rdr" id="rdrTac"></div>
+      <div class="legend rdr-leg">${['critical', 'high', 'medium', 'low'].map(k => `<span class="lg" style="cursor:default"><i style="background:var(${SEV_VAR[k]})"></i>Worst: ${SEV_LABEL[k].toLowerCase()}</span>`).join('')}</div></div></div>
+    <div class="card c6"><div class="card-h"><h3>What the tactics mean here</h3><span class="sub">${seen.length} of ${STAGES.length} tactics seen</span></div><div class="card-b"><div class="scroll tacx">${seen.length ? seen.map(p => `<button class="tacrow" data-st="${p.st.k}"><div class="tac-h"><span class="sev ${sevOfRank(p.worst)}">${SEV_LABEL[sevOfRank(p.worst)]}</span><b>${esc(p.st.name)}</b><span class="hint">${p.st.ta} · ${p.ds.length} detection${p.ds.length > 1 ? 's' : ''}</span></div><p>${esc(TACTIC_HELP[p.st.k])}</p><p class="tac-seen">${[...new Map(p.ds.map(d => [d.tech, d])).values()].slice(0, 4).map(d => `<span class="mono">${esc(d.tech)}</span> ${esc(d.techName)}`).join('<br>')}</p></button>`).join('') : '<div class="empty">No detections, so no attack tactics to explain.</div>'}</div></div></div>
+    <div class="card c6"><div class="card-h"><h3>Traffic profile</h3><span class="sub">each axis is a percentage, 0 at the centre and 100 at the edge</span></div><div class="card-b"><div class="chart rdr" id="rdrProf"></div></div></div>
+    <div class="card c6"><div class="card-h"><h3>Where the bytes went</h3><span class="sub">by address type</span></div><div class="card-b"><div class="bars">${bars([['Inside the network', X.dir.internal], ['Out to the internet', X.dir.out], ['In from the internet', X.dir.in], ['Between outside addresses', X.dir.transit]].filter(r => r[1] || r[0] !== 'Between outside addresses'), X.ipBytes, { bytes: 1 })}</div>
+      <h4 class="subh">IP version</h4><div class="bars">${bars(Object.entries(X.ipv).filter(r => r[1]), X.bytes, { bytes: 1 })}</div>
+      <h4 class="subh">Transport</h4><div class="bars">${bars(Object.entries(X.l4).filter(r => r[1]), X.n)}</div></div></div>
+    <div class="card c12"><div class="card-h"><h3>Host activity over time</h3><span class="sub" id="hmsub"></span><span class="sp"></span><span class="hint">Darker means more data. Click a host to filter by it.</span></div><div class="card-b"><div class="chart" id="heat"></div></div></div>
+    <div class="card c4"><div class="card-h"><h3>Detections by severity</h3></div><div class="card-b"><div class="bars">${D.length ? bars(sevCount.filter(r => r[1]).map(([k, v]) => [SEV_LABEL[k], v, `var(${SEV_VAR[k]})`]), D.length) : '<div class="empty">No detections</div>'}</div></div></div>
+    <div class="card c4"><div class="card-h"><h3>Connection length</h3><span class="sub">${fmtNum(X.streams.size)} flows</span></div><div class="card-b"><div class="bars">${bars(['under 0.1 s', '0.1 – 1 s', '1 – 10 s', '10 s – 1 min', '1 – 10 min', 'over 10 min'].map((l, i) => [l, X.dur[i]]), X.streams.size)}</div></div></div>
+    <div class="card c4"><div class="card-h"><h3>Connection size</h3><span class="sub">bytes per flow</span></div><div class="card-b"><div class="bars">${bars(['under 1 KB', '1 – 10 KB', '10 – 100 KB', '100 KB – 1 MB', '1 – 10 MB', 'over 10 MB'].map((l, i) => [l, X.size[i]]), X.streams.size)}</div></div></div>
+    <div class="card c4"><div class="card-h"><h3>DNS record types</h3><span class="sub">queries</span></div><div class="card-b"><div class="bars">${bars(top(X.dnsQ, 8), X.dnsQs, { empty: 'No DNS queries' })}</div></div></div>
+    <div class="card c4"><div class="card-h"><h3>DNS answers</h3><span class="sub">response codes</span></div><div class="card-b"><div class="bars">${bars(top(X.rcode, 6).map(([k, v]) => [k, v, k === 'No such name' ? 'var(--high)' : null]), X.dnsR, { empty: 'No DNS answers' })}</div></div></div>
+    <div class="card c4"><div class="card-h"><h3>TLS versions</h3><span class="sub">server hellos</span></div><div class="card-b"><div class="bars">${bars(top(X.tlsv, 6).map(([k, v]) => [k, v, /1\.[01]|SSL/.test(k) ? 'var(--high)' : null]), [...X.tlsv.values()].reduce((a, b) => a + b, 0), { empty: 'No TLS server hellos' })}</div>
+      <h4 class="subh">Application protocol (ALPN)</h4><div class="bars">${bars(top(X.alpn, 5), X.hello, { empty: 'No TLS client hellos' })}</div></div></div>
+    <div class="card c4"><div class="card-h"><h3>HTTP methods</h3><span class="sub">${fmtNum(X.httpN)} requests in clear text</span></div><div class="card-b"><div class="bars">${bars(top(X.methods, 8), X.httpN, { empty: 'No clear-text HTTP' })}</div></div></div>
+    <div class="card c4"><div class="card-h"><h3>HTTP responses</h3><span class="sub">status class</span></div><div class="card-b"><div class="bars">${bars([...X.status.entries()].sort().map(([k, v]) => [k, v, k === '4xx' ? 'var(--high)' : k === '5xx' ? 'var(--crit)' : null]), [...X.status.values()].reduce((a, b) => a + b, 0), { empty: 'No HTTP responses' })}</div></div></div>
+    <div class="card c4"><div class="card-h"><h3>HTTP clients</h3><span class="sub">User-Agent</span></div><div class="card-b"><div class="bars">${bars(top(X.uas, 6).map(([k, v]) => [k.length > 60 ? k.slice(0, 60) + '…' : k, v, SCRIPT_UA.test(k) || TOOL_UA.test(k) ? 'var(--high)' : null]), X.httpN, { mono: 1, empty: 'No User-Agents' })}</div></div></div>
+  </div>`;
+  const rt = $('#rdrTac'), rp = $('#rdrProf'), w = Math.max(360, Math.min(560, rt.clientWidth || 520));
+  rt.innerHTML = radarSvg(tac, { w, h: 340, color: D.length ? 'var(--crit)' : 'var(--s0)', label: 'Detections per ATT&CK tactic', rings: [ringStep, ringStep * 2, ringStep * 3, ringMax].map(String) });
+  rp.innerHTML = radarSvg(prof, { w, h: 340, color: 'var(--s1)', label: 'Traffic profile', rings: ['25%', '50%', '75%', '100%'] });
+  wireRadar(rt, tac); wireRadar(rp, prof);
+  $$('.tacrow', el).forEach(b => b.onclick = () => { S.stage = b.dataset.st; S.sevF = null; S.dirty.threats = 1; go('threats'); });
+  drawHeat();
+}
+
+function drawHeat() {
+  const el = $('#heat'); if (!el) return;
+  const cap = S.cap, pk = cap.pk, idx = S.idx, n = idx ? idx.length : pk.length;
+  const hosts = [...S.A.hosts.values()].filter(h => isIp(h.ip)).sort((a, b) => (b.tx + b.rx) - (a.tx + a.rx)).slice(0, 12);
+  if (!hosts.length) { el.innerHTML = '<div class="empty">No IP traffic</div>'; return; }
+  const W = el.clientWidth || 1000, lw = 150, cols = Math.max(20, Math.min(60, Math.floor((W - lw - 10) / 16))), rh = 22, H = hosts.length * rh + 26;
+  const span = Math.max(S.A.t1 - S.A.t0, 1e-6), t0 = S.A.t0, cw = (W - lw - 10) / cols;
+  const row = new Map(hosts.map((h, i) => [h.ip, i])), M = hosts.map(() => new Float64Array(cols));
+  for (let k = 0; k < n; k++) { const r = pk[idx ? idx[k] : k], s = r.s; const c = Math.min(cols - 1, Math.floor((r.t - t0) / span * cols)); if (row.has(s.src)) M[row.get(s.src)][c] += r.len; if (s.dst !== s.src && row.has(s.dst)) M[row.get(s.dst)][c] += r.len; }
+  let max = 0; M.forEach(m => m.forEach(v => { if (v > max) max = v; }));
+  $('#hmsub').textContent = 'Top ' + hosts.length + ' hosts, ' + fmtDur(span / cols) + ' per column';
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  hosts.forEach((h, i) => {
+    s += `<text x="${lw - 10}" y="${i * rh + rh / 2 + 4}" text-anchor="end" class="mono hm-h" data-host="${esc(h.ip)}" style="cursor:pointer">${esc(h.ip)}</text>`;
+    for (let c = 0; c < cols; c++) { const v = M[i][c]; const a = v ? 0.12 + 0.88 * Math.sqrt(v / max) : 0; s += `<rect x="${lw + c * cw + 1}" y="${i * rh + 1}" width="${Math.max(1, cw - 2)}" height="${rh - 2}" rx="3" fill="${v ? 'var(--s1)' : 'var(--dot)'}" fill-opacity="${v ? a.toFixed(3) : 0.35}" data-c="${i}:${c}"/>`; }
+  });
+  const xs = niceStep(span, Math.max(3, Math.floor((W - lw) / 120)));
+  for (let t = 0; t <= span + 1e-9; t += xs) s += `<text x="${lw + t / span * (W - lw - 10)}" y="${H - 6}" text-anchor="middle">${fmtRel(t + t0 - cap.t0, cap.dur)}</text>`;
+  el.innerHTML = s + '</svg>';
+  $$('rect[data-c]', el).forEach(r => { r.onmousemove = e => { const [i, c] = r.dataset.c.split(':').map(Number); tip(`<div class="tt-h mono">${esc(hosts[i].ip)}</div><div class="tt-r"><span>+${fmtRel(c * span / cols + t0 - cap.t0, cap.dur)} – ${fmtRel((c + 1) * span / cols + t0 - cap.t0, cap.dur)}</span><b>${fmtBytes(M[i][c])}</b></div>${hostRole(hosts[i].ip) ? `<div class="tt-r"><span>Role in attack</span><b>${esc(hostRole(hosts[i].ip))}</b></div>` : ''}`, e); }; r.onmouseleave = untip; });
+  $$('[data-host]', el).forEach(t => t.onclick = () => setChip('host', { v: t.dataset.host }));
+}
 
 /* ===================== PACKETS ===================== */
 // The packet list, details and bytes, with the Wireshark habits people expect:
@@ -5268,6 +5699,8 @@ async function reportModel(opts = {}) {
   const floods = D.filter(d => d.type === 'httpflood');
   if (floods.length) actions.push('Rate-limit requests per client on ' + listText(uniqList(floods.map(d => d.dst))) + ', put it behind a CDN or web application firewall that drops cache-busting floods, and block ' + listText(uniqList(floods.map(d => d.src))) + '.');
   if (D.some(d => d.type === 'etherhiding')) actions.push('Block public blockchain RPC services on machines that have no reason to use them: malware reads its C2 address from them.');
+  const steal = D.filter(d => d.type === 'stealer');
+  if (steal.length) actions.push('Treat ' + listText(uniqList(steal.map(d => d.src))) + ' as fully exposed to an info-stealer: from a clean device, change every password saved in its browsers and apps, sign out all web sessions (stolen cookies bypass 2FA), revoke chat and API tokens, move any crypto funds to new wallets, then wipe and reinstall ' + (steal.length > 1 ? 'them' : 'it') + '. Block ' + listText(uniqList(steal.map(d => d.dst).filter(Boolean))) + '.');
   if (D.some(d => d.type === 'kerberoast')) actions.push('Change the passwords of the service accounts that were kerberoasted, and turn off RC4 for Kerberos.');
   if (D.some(d => d.type === 'webshell')) actions.push('Remove the web shell, close the upload path it came through, and check the web server for other new script files.');
   if (files.length) actions.push('Look up the SHA-256 of the ' + files.length + ' suspicious file' + (files.length > 1 ? 's' : '') + ' below in your threat-intel tools and remove them from the hosts that received them.');
@@ -5493,7 +5926,9 @@ $('#reportBtn').onclick = openReport;
 /* ===================== Capture page: record live traffic and keep captures in the browser ===================== */
 /* Browsers cannot read a network port, so recording is done by Capsight Capture (capture/capsight_capture.py),
    a small helper running on this computer at 127.0.0.1:47115. This page is its whole interface: it checks the
-   computer, picks the port, starts and stops, shows live counters, and saves finished captures in IndexedDB. */
+   computer, picks the port, starts and stops, shows live counters, and saves finished captures in IndexedDB.
+   While it records, the page pulls the growing file (/api/live) and runs the same detection engine on it, so
+   threats show up as they happen. Without the helper, a demo stream replays the sample capture the same way. */
 const CAP_PORT = 47115, CAP_API = 'http://127.0.0.1:' + CAP_PORT;
 const CAP_ZIP = 'https://zerovectorlabs.github.io/capsight/capsight-capture.zip';
 const CAP_SRC = 'https://github.com/ZeroVectorLabs/capsight/tree/main/capture';
@@ -5569,7 +6004,7 @@ function showCapturePage(on) {
     $('#modal').classList.remove('on'); untip(); scrollTo(0, 0);
     capExpire().then(capRenderLib); capRender(); capTick(true);
   } else {
-    clearTimeout(CP.timer);
+    clearTimeout(CP.timer); CP.demo = null;
     if (S.cap && !S.home) { showApp(true); route(S.view || 'overview'); } else showApp(false);
   }
 }
@@ -5582,6 +6017,7 @@ function leaveCapturePage() {
 async function capTick(full) {
   clearTimeout(CP.timer);
   if (!CP.on) return;
+  if (CP.demo) { capDemoTick(); return; }
   let ping = await capPing();
   CP.outdated = !!ping && parseInt(ping.version, 10) < 2;  // 1.x had its own page and a different API
   if (CP.outdated) ping = null;
@@ -5617,7 +6053,7 @@ function capRender() {
   const conn = $('#cp-conn');
   conn.className = 'cp-conn ' + (CP.helper ? 'ok' : '');
   conn.innerHTML = CP.helper ? `<i></i>Capsight Capture ${esc(CP.helper.version)} connected` : CP.outdated ? '<i></i>Old version of Capsight Capture found' : '<i></i>Looking for Capsight Capture…';
-  if (!CP.helper) { el.innerHTML = capSetupHtml(CP.outdated); return; }
+  if (!CP.helper) { el.innerHTML = capSetupHtml(CP.outdated); $('#cp-demo').onclick = capDemoStart; return; }
   if (!CP.state) { el.innerHTML = `<div class="card cp-card"><p class="cp-muted">${esc(CP.lastErr || 'Connecting…')}</p></div>`; return; }
   const s = CP.state.session;
   if (s && s.running) capRenderRun(el, s);
@@ -5636,7 +6072,9 @@ function capSetupHtml(outdated) {
         ${step('linux', '<b>Linux:</b> <code>pip install scapy</code>, then <code>sudo python3 capsight_capture.py</code>.')}
       </ul><span class="cp-muted">It needs Python 3 and keeps running in that window.</span></li>
       <li>This page connects on its own. If your browser asks to allow access to devices on your local network, allow it.</li>
-    </ol></div>`;
+    </ol>
+    <p class="cp-muted cp-bg">No internet on that computer? The download already contains scapy and psutil, so it installs offline. To keep it running without a window, start it with <code>--daemon</code>; to start it with the computer, run <code>sudo python3 capsight_capture.py --install-service</code> (Windows: an Administrator prompt, without sudo).</p></div>
+  <div class="card cp-card cp-demo"><div><h2>Try it without installing anything</h2><p class="cp-muted">Play the sample attack as if it were arriving live, at 6× speed. Capsight analyses it while it streams and raises each threat as soon as the traffic shows it.</p></div><button class="pbtn fill" id="cp-demo">Play demo stream</button></div>`;
 }
 function capRenderSetup(el, s) {
   const C = CP.state.capabilities, ifs = C.interfaces || [];
@@ -5718,8 +6156,12 @@ function capRenderRun(el, s) {
       <div class="cp-runhead"><span class="cp-rec"><i></i>Recording</span><span class="cp-muted" id="cp-on"></span><span class="sp"></span><button class="pbtn stop" id="cp-stop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>Stop and save</button></div>
       <div class="cp-stats"><div><small>Packets</small><b id="cp-p">0</b></div><div><small>Data</small><b id="cp-b">0 B</b></div><div><small>Rate</small><b id="cp-r">0</b></div><div><small>Time</small><b id="cp-t">0:00</b></div></div>
       <canvas id="cp-spark" height="70"></canvas>
-      <div class="cp-bars"><div><h3>Protocols</h3><div id="cp-pr"></div></div><div><h3>Busiest addresses</h3><div id="cp-tk"></div></div></div></div>`;
-    $('#cp-stop').onclick = async () => { $('#cp-stop').disabled = true; await capApi('/api/stop', {}).catch(e => toast(e.message)); capTick(false); };
+      <div class="cp-bars"><div><h3>Protocols</h3><div id="cp-pr"></div></div><div><h3>Busiest addresses</h3><div id="cp-tk"></div></div></div>
+      <div class="cp-live"><div class="cp-livehead"><h3>Live detections</h3><span class="cp-muted" id="cp-lvmeta">Analysing as packets arrive…</span></div>
+        <div class="cp-tacs" id="cp-tacs">${STAGES.map(st => `<span data-k="${st.k}" title="${esc(st.name + ': ' + TACTIC_HELP[st.k])}">${esc(st.name)}</span>`).join('')}</div>
+        <div id="cp-lv"><div class="cp-muted">Nothing suspicious yet.</div></div></div></div>`;
+    if (CP.demo) { $('.cp-rec').innerHTML = '<i></i>Streaming demo'; $('#cp-stop').lastChild.textContent = 'Stop'; }
+    $('#cp-stop').onclick = async () => { $('#cp-stop').disabled = true; if (CP.demo) { capDemoStop('Stopped'); return; } await capApi('/api/stop', {}).catch(e => toast(e.message)); capTick(false); };
   }
   const lim = s.limits || {};
   $('#cp-on').textContent = 'on ' + s.iface + (s.filter ? ' · ' + s.filter : '') + (lim.duration ? ' · stops after ' + lim.duration + ' s' : lim.count ? ' · stops after ' + fmtNum(lim.count) + ' packets' : lim.max_mb ? ' · stops at ' + lim.max_mb + ' MB' : '');
@@ -5728,6 +6170,97 @@ function capRenderRun(el, s) {
   const bars = (rows, f) => rows.length ? rows.map(([k, v]) => `<div class="cp-bar"><span title="${esc(k)}">${esc(k)}</span><i><u style="width:${Math.max(2, v / rows[0][1] * 100)}%"></u></i><em>${f(v)}</em></div>`).join('') : '<div class="cp-muted">Waiting for packets…</div>';
   $('#cp-pr').innerHTML = bars(s.protocols, fmtNum); $('#cp-tk').innerHTML = bars(s.talkers, fmtBytes);
   capDrawSpark();
+  if (!CP.demo && CP.helper && CP.helper.live) capLivePull(s);
+}
+
+/* ---------- live analysis: the detection engine on the capture as it grows ---------- */
+const LIVE_MAX = 32 << 20;  // past this the page stops re-analysing; the full analysis runs when the capture is opened
+function capLiveReset(name) { CP.live = { name, buf: new Uint8Array(0), at: 0, busy: false, seen: new Set(), D: [], t: 0, cost: 0, capped: false }; }
+// the end of the last complete packet record, so a half-written packet is never parsed
+function pcapComplete(u8) {
+  if (u8.length < 24) return 0;
+  const m = (u8[0] | (u8[1] << 8) | (u8[2] << 16) | (u8[3] << 24)) >>> 0, le = m === 0xa1b2c3d4 || m === 0xa1b23c4d, be = (u8[0] === 0xa1 && u8[1] === 0xb2);
+  if (!le && !be) return 0;
+  let p = 24;
+  while (p + 16 <= u8.length) { const n = le ? (u8[p + 8] | (u8[p + 9] << 8) | (u8[p + 10] << 16) | (u8[p + 11] << 24)) >>> 0 : ((u8[p + 8] << 24) | (u8[p + 9] << 16) | (u8[p + 10] << 8) | u8[p + 11]) >>> 0; if (p + 16 + n > u8.length) break; p += 16 + n; }
+  return p;
+}
+async function capLivePull(s) {
+  if (!CP.live || CP.live.name !== s.name) capLiveReset(s.name);
+  const L = CP.live, now = performance.now();
+  if (L.busy || L.capped || now - L.t < Math.max(2500, L.cost * 3)) return;
+  L.busy = true; L.t = now;
+  try {
+    const chunk = new Uint8Array(await capApi('/api/live?name=' + encodeURIComponent(s.name) + '&from=' + L.buf.length, null, true));
+    if (chunk.length) { const b = new Uint8Array(L.buf.length + chunk.length); b.set(L.buf); b.set(chunk, L.buf.length); L.buf = b; }
+    await capLiveAnalyze(L.buf.subarray(0, pcapComplete(L.buf)), s.name);
+  } catch (e) { /* the next tick tries again */ }
+  L.busy = false;
+}
+async function capLiveAnalyze(u8, name) {
+  const L = CP.live; if (!L || u8.length <= 24 || u8.length === L.at) return;
+  if (u8.length > LIVE_MAX) { L.capped = true; const m = $('#cp-lvmeta'); if (m) m.textContent = 'Live analysis paused at ' + fmtBytes(LIVE_MAX) + '; open the capture when it stops for the full picture.'; return; }
+  L.at = u8.length;
+  const t0 = performance.now();
+  let cap; try { cap = await loadCapture(u8.slice(), name); } catch (e) { return; }
+  L.cost = performance.now() - t0;
+  const D = cap.threats.slice().sort((a, b) => SEV_RANK[b.sev] - SEV_RANK[a.sev] || a.t0 - b.t0);
+  const key = d => d.type + '|' + d.src + '|' + d.dst + '|' + d.title.replace(/\d+/g, '#');
+  const fresh = D.filter(d => !L.seen.has(key(d)));
+  fresh.forEach(d => L.seen.add(key(d)));
+  L.D = D; L.pk = cap.pk.length;
+  capLiveRender(new Set(fresh.map(key)), key);
+  const loud = fresh.filter(d => SEV_RANK[d.sev] >= 3);
+  if (loud.length && CP.on) toast('Live: ' + loud[0].title + (loud.length > 1 ? ' (+' + (loud.length - 1) + ' more)' : ''));
+}
+function capLiveRender(fresh, key) {
+  const L = CP.live, el = $('#cp-lv'); if (!el || !L) return;
+  const meta = $('#cp-lvmeta'); if (meta) meta.textContent = 'Analysed ' + fmtNum(L.pk || 0) + ' packets · ' + L.D.length + ' detection' + (L.D.length === 1 ? '' : 's');
+  $$('#cp-tacs span').forEach(x => { const ds = L.D.filter(d => d.stage === x.dataset.k), w = ds.reduce((m, d) => Math.max(m, SEV_RANK[d.sev]), 0); x.className = w ? 'on s' + w : ''; x.dataset.n = ds.length || ''; });
+  el.innerHTML = L.D.length ? L.D.slice(0, 40).map(d => `<div class="cp-det ${fresh && fresh.has(key(d)) ? 'new' : ''}">${sevBadge(d.sev)}<b>${esc(d.title)}</b><span class="cp-muted mono">${esc(d.src)} → ${esc(d.dst)}</span><span class="tag">${esc(STAGES.find(x => x.k === d.stage).name)}</span></div>`).join('') + (L.D.length > 40 ? `<div class="cp-muted">and ${L.D.length - 40} more</div>` : '') : '<div class="cp-muted">Nothing suspicious yet.</div>';
+}
+
+/* ---------- demo stream: the sample capture replayed as if it were arriving now ---------- */
+const DEMO_SPEED = 6;
+async function capDemoStart() {
+  const b = $('#cp-demo'); if (b) b.disabled = true;
+  const bin = atob($('#demo-data').textContent.trim()), z = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) z[i] = bin.charCodeAt(i);
+  const u8 = await gunzip(z), recs = [];
+  for (const r of readPcap(u8)) { const d = dissect(u8.subarray(r.off, r.off + r.cap), r.lt, null); recs.push({ end: r.off + r.cap, t: r.t, len: r.len, proto: d.proto, src: d.src, dst: d.dst }); }
+  CP.demo = { u8, recs, i: 0, t0: recs[0].t, began: performance.now(), packets: 0, bytes: 0, protos: new Map(), talk: new Map(), rate: [], lastA: 0, done: null };
+  CP.spark = []; capLiveReset('capsight_demo_stream.pcap');
+  capTick(false);
+}
+function capDemoSnap() {
+  const G = CP.demo, el = (performance.now() - G.began) / 1000, simT = el * DEMO_SPEED;
+  while (G.i < G.recs.length && G.recs[G.i].t - G.t0 <= simT) { const r = G.recs[G.i++]; G.packets++; G.bytes += r.len; G.protos.set(r.proto, (G.protos.get(r.proto) || 0) + 1); if (r.src) G.talk.set(r.src, (G.talk.get(r.src) || 0) + r.len); if (r.dst) G.talk.set(r.dst, (G.talk.get(r.dst) || 0) + r.len); }
+  G.rate.push([el, G.packets]); G.rate = G.rate.filter(x => el - x[0] <= 3);
+  const dt = Math.max(0.5, el - G.rate[0][0]), top = (m, k) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, k);
+  return { running: !G.done, iface: 'demo stream (attack_scenario.pcap at ' + DEMO_SPEED + '× speed)', filter: '', name: 'capsight_demo_stream.pcap', packets: G.packets, bytes: G.bytes, elapsed: simT, pps: (G.packets - G.rate[0][1]) / dt, protocols: top(G.protos, 8), talkers: top(G.talk, 6), limits: {} };
+}
+function capDemoTick() {
+  const G = CP.demo, s = capDemoSnap(), el = $('#cp-main');
+  if (G.done) return;
+  $('#cp-conn').className = 'cp-conn ok'; $('#cp-conn').innerHTML = '<i></i>Demo stream, no helper needed';
+  capRenderRun(el, s);
+  if (G.i > 0 && performance.now() - G.lastA > Math.max(1800, (CP.live.cost || 0) * 2) && !CP.live.busy) {
+    G.lastA = performance.now(); CP.live.busy = true;
+    capLiveAnalyze(G.u8.subarray(0, G.recs[G.i - 1].end), s.name).finally(() => { if (CP.live) CP.live.busy = false; });
+  }
+  if (G.i >= G.recs.length) { capDemoStop('Demo finished'); return; }
+  CP.timer = setTimeout(capDemoTick, 500);
+}
+async function capDemoStop(why) {
+  const G = CP.demo; if (!G || G.done) return;
+  G.done = why; clearTimeout(CP.timer);
+  await capLiveAnalyze(G.u8.subarray(0, G.recs[Math.max(0, G.i - 1)].end), 'capsight_demo_stream.pcap').catch(() => {});
+  const n = CP.live ? CP.live.D.length : 0;
+  $('#cp-main').innerHTML = `<div class="card cp-card cp-done"><div class="cp-donehead"><span class="cp-badge ok">✓</span><div><b>${esc(why)}. ${fmtNum(G.packets)} packets, ${fmtBytes(G.bytes)} streamed.</b><span class="cp-muted">${n} detection${n === 1 ? '' : 's'} raised live. Open it for the attack flow, statistics and evidence.</span></div><span class="sp"></span>
+    <button class="pbtn fill sm" id="cp-dopen">Open in Capsight</button><button class="pbtn line sm" id="cp-dagain">Play again</button><button class="pbtn line sm" id="cp-dexit">Back to setup</button></div></div>`;
+  const part = G.u8.slice(0, G.recs[Math.max(0, G.i - 1)].end);
+  $('#cp-dopen').onclick = async () => { capHideQuiet(); CP.demo = null; await openFile(new File([part], G.i >= G.recs.length ? 'attack_scenario.pcap' : 'capsight_demo_stream.pcap')); };
+  $('#cp-dagain').onclick = () => { CP.demo = null; capDemoStart(); };
+  $('#cp-dexit').onclick = () => { CP.demo = null; CP.live = null; capTick(true); };
 }
 function capDrawSpark() {
   const c = $('#cp-spark'); if (!c) return;

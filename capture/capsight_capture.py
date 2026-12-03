@@ -7,11 +7,15 @@ your computer can do (permissions, capture driver, interfaces, disk space), lets
 port, shows live counters while it records, and keeps the finished capture in the browser.
 Browsers can't read network ports themselves, which is why this small helper has to run.
 
-    python3 capsight_capture.py            # runs in the background; capture from Capsight's Capture page
-    python3 capsight_capture.py --cli      # same thing in the terminal
-    python3 capsight_capture.py --check    # only show what this computer can capture
+    python3 capsight_capture.py                    # runs in the background; capture from Capsight's Capture page
+    python3 capsight_capture.py --cli              # same thing in the terminal
+    python3 capsight_capture.py --check            # only show what this computer can capture
+    python3 capsight_capture.py --daemon           # detach from this window and keep running (--stop ends it)
+    python3 capsight_capture.py --install-service  # start automatically with the computer (--uninstall-service)
+    python3 capsight_capture.py --install-deps     # install scapy and psutil from the bundled wheels, no internet needed
 
-Needs Python 3.8+ and scapy (pip install scapy). Capturing needs extra rights:
+Needs Python 3.8+ and scapy. The download from Capsight's site includes scapy and psutil in wheels/, so
+nothing has to be fetched from the internet: the helper unpacks scapy next to itself the first time it runs. Capturing needs extra rights:
   macOS / Linux  run with sudo (or give your user access to /dev/bpf* / CAP_NET_RAW)
   Windows        install Npcap (https://npcap.com) and run as Administrator
 Only capture on networks you own or are allowed to monitor.
@@ -23,10 +27,69 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = '2.0.0'
+VERSION = '2.1.0'
 CAPSIGHT_URL = 'https://zerovectorlabs.github.io/capsight/'
 DEFAULT_PORT = 47115  # Capsight's "Capture live traffic" button looks for the helper here
 CAPSIGHT_ORIGINS = ('https://zerovectorlabs.github.io',)
+
+HERE = Path(__file__).resolve().parent
+WHEELS = HERE / 'wheels'
+VENDOR = HERE / '_vendor'
+SERVICE_NAME = 'capsight-capture'
+MAC_LABEL = 'io.github.zerovectorlabs.capsight-capture'
+WIN_TASK = 'Capsight Capture'
+
+
+def use_vendored():
+    """Offline install: use packages unpacked from the bundled wheels (pure-Python scapy works straight from a folder)."""
+    if VENDOR.is_dir() and str(VENDOR) not in sys.path:
+        sys.path.insert(0, str(VENDOR))
+
+
+def unpack_wheels(quiet=False):
+    """Unpack the bundled scapy wheel into _vendor/ (no pip, no internet), and psutil too if pip can pick this platform's wheel."""
+    import zipfile
+    done = []
+    if not WHEELS.is_dir():
+        return done
+    scapy_whl = sorted(WHEELS.glob('scapy-*.whl'))
+    if scapy_whl and not (VENDOR / 'scapy').is_dir():
+        VENDOR.mkdir(exist_ok=True)
+        with zipfile.ZipFile(scapy_whl[-1]) as z:
+            z.extractall(VENDOR)
+        done.append(scapy_whl[-1].name)
+    if sorted(WHEELS.glob('psutil-*.whl')) and not (VENDOR / 'psutil').is_dir():
+        r = subprocess.run([sys.executable, '-m', 'pip', 'install', '--quiet', '--no-index', '--find-links', str(WHEELS), '--target', str(VENDOR), '--upgrade', 'psutil'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if r.returncode == 0:
+            done.append('psutil')
+    if done:
+        for root, dirs, files in os.walk(VENDOR):
+            for x in dirs + files:
+                give_back_early(os.path.join(root, x))
+        give_back_early(str(VENDOR))
+        if not quiet:
+            print('Installed from the bundled wheels (no internet needed): ' + ', '.join(done))
+    return done
+
+
+def give_back_early(path):
+    try:
+        if os.name != 'nt' and os.environ.get('SUDO_UID'):
+            os.chown(path, int(os.environ['SUDO_UID']), int(os.environ.get('SUDO_GID') or os.environ['SUDO_UID']))
+    except Exception:
+        pass
+
+
+use_vendored()
+try:
+    import scapy  # noqa: F401
+except Exception:
+    try:
+        if unpack_wheels(quiet=True):
+            use_vendored()
+    except Exception:
+        pass
 
 try:
     import logging
@@ -428,6 +491,21 @@ class Session:
             if not self.ended:
                 self.ended = time.time()
 
+    def read_from(self, offset, limit=8 << 20):
+        """The capture file from byte `offset` on, flushed first, so Capsight can analyse it while it records."""
+        with self.lock:
+            if self.writer:
+                try:
+                    self.writer.flush()
+                except Exception:
+                    pass
+        try:
+            with open(self.path, 'rb') as f:
+                f.seek(max(0, offset))
+                return f.read(limit)
+        except OSError:
+            return b''
+
     @property
     def running(self):
         return bool(self.sniffer and self.sniffer.running and not self.ended)
@@ -677,12 +755,23 @@ def make_handler(app, host_port):
             if u.path == '/':
                 return self._send(200, STATUS_PAGE, 'text/html', {'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"})
             if u.path == '/api/ping':
-                return self._send(200, {'app': 'capsight-capture', 'version': VERSION, 'os': OS})
+                return self._send(200, {'app': 'capsight-capture', 'version': VERSION, 'os': OS, 'live': True, 'service': bool(os.environ.get('CAPSIGHT_SERVICE'))})
             if not self._guard():
                 return
             q = parse_qs(u.query)
             if u.path == '/api/state':
                 return self._send(200, app.state(refresh=q.get('refresh') == ['1']))
+            if u.path == '/api/live':
+                # the file being recorded, from a byte offset: Capsight analyses it while it grows
+                s = app.session
+                name = Path(q.get('name', [''])[0]).name
+                if not s or s.path.name != name:
+                    return self._send(404, {'error': 'No such recording.'})
+                try:
+                    off = int(q.get('from', ['0'])[0])
+                except ValueError:
+                    off = 0
+                return self._send(200, s.read_from(off), 'application/octet-stream', {'X-Capture-Running': '1' if s.running else '0'})
             if u.path == '/api/download':
                 name = Path(q.get('name', [''])[0]).name
                 p = Path(app.out_dir) / name
@@ -762,7 +851,18 @@ def serve(args):
     cap = app.state(refresh=True)['capabilities']
     print_checks(cap)
     page = CAPSIGHT_URL + '#capture'
-    print(f'\nCapsight Capture is running in the background (127.0.0.1:{port}).\nOpen Capsight and click "Capture live traffic":\n  {page}\n\nKeep this window open while you capture. Press Ctrl+C here to quit.')
+    background = args.service or args.daemon or os.environ.get('CAPSIGHT_SERVICE')
+    if background:
+        print(f'{datetime.now():%Y-%m-%d %H:%M:%S} Capsight Capture {VERSION} listening on 127.0.0.1:{port}, saving to {args.out}', flush=True)
+    else:
+        print(f'\nCapsight Capture is running in the background (127.0.0.1:{port}).\nOpen Capsight and click "Capture live traffic":\n  {page}\n\nKeep this window open while you capture. Press Ctrl+C here to quit.\n'
+              f'(To keep it running without this window: --daemon. To start it with the computer: --install-service.)')
+    # a service manager stops us with SIGTERM: finish the open capture file cleanly first
+    try:
+        import signal
+        signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    except Exception:
+        pass
     if not args.no_browser:
         threading.Timer(0.4, lambda: webbrowser.open(page)).start()
     try:
@@ -784,6 +884,181 @@ STATUS_PAGE = """<!doctype html><meta charset="utf-8"><title>Capsight Capture</t
 <a href="https://zerovectorlabs.github.io/capsight/#capture" style="display:inline-block;padding:12px 22px;border-radius:999px;background:linear-gradient(135deg,#67e8f9,#1fa6dd 60%,#2a8de0);color:#04111f;font-weight:600;text-decoration:none">Open Capsight</a></div></body>"""
 
 
+# ---------------------------------------------------------------- running in the background
+def helper_cmd(out):
+    return [sys.executable, str(Path(__file__).resolve()), '--no-browser', '--service', '-o', out]
+
+
+def run(cmd, check=True):
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if check and r.returncode:
+        raise RuntimeError((r.stderr or r.stdout or f'{cmd[0]} failed').strip())
+    return r
+
+
+def install_service(out):
+    """Start the helper with the computer, as a system service with the rights it needs to capture."""
+    if not is_admin():
+        print('Installing the service needs admin rights: run this again with ' + ('an Administrator prompt.' if OS == 'Windows' else 'sudo.'))
+        return 1
+    if not SCAPY:
+        print('Install scapy first (python3 capsight_capture.py --install-deps).')
+        return 1
+    home, uid, gid = real_user()
+    cmd = helper_cmd(out)
+    env = {'CAPSIGHT_SERVICE': '1', 'PYTHONUNBUFFERED': '1'}
+    pp = os.pathsep.join(x for x in [str(VENDOR) if VENDOR.is_dir() else '', os.environ.get('PYTHONPATH', '')] + [p for p in sys.path if 'site-packages' in p and str(home) in p] if x)
+    if pp:
+        env['PYTHONPATH'] = pp
+    if uid is not None:
+        env['SUDO_UID'], env['SUDO_GID'] = str(uid), str(gid)  # captures stay owned by the person who installed it
+    if OS == 'Linux':
+        unit = Path('/etc/systemd/system') / f'{SERVICE_NAME}.service'
+        unit.write_text('[Unit]\nDescription=Capsight Capture (records network traffic for Capsight)\nAfter=network-online.target\nWants=network-online.target\n\n'
+                        '[Service]\nType=simple\nExecStart=' + ' '.join(f'"{c}"' for c in cmd) + '\n'
+                        + ''.join(f'Environment="{k}={v}"\n' for k, v in env.items())
+                        + 'Restart=on-failure\nRestartSec=3\nAmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN\n\n[Install]\nWantedBy=multi-user.target\n')
+        run(['systemctl', 'daemon-reload'])
+        run(['systemctl', 'enable', '--now', SERVICE_NAME])
+        where = f'systemd ({unit}); logs: journalctl -u {SERVICE_NAME}'
+    elif OS == 'Darwin':
+        import plistlib
+        plist = Path('/Library/LaunchDaemons') / f'{MAC_LABEL}.plist'
+        log = '/var/log/capsight-capture.log'
+        with open(plist, 'wb') as f:
+            plistlib.dump({'Label': MAC_LABEL, 'ProgramArguments': cmd, 'RunAtLoad': True, 'KeepAlive': {'SuccessfulExit': False},
+                           'EnvironmentVariables': env, 'StandardOutPath': log, 'StandardErrorPath': log}, f)
+        os.chmod(plist, 0o644)
+        run(['launchctl', 'bootout', f'system/{MAC_LABEL}'], check=False)
+        run(['launchctl', 'bootstrap', 'system', str(plist)])
+        where = f'launchd ({plist}); log: {log}'
+    elif OS == 'Windows':
+        tr = subprocess.list2cmdline([str(Path(sys.executable).with_name('pythonw.exe')) if Path(sys.executable).with_name('pythonw.exe').exists() else sys.executable] + cmd[1:])
+        run(['schtasks', '/Create', '/TN', WIN_TASK, '/TR', tr, '/SC', 'ONSTART', '/RU', 'SYSTEM', '/RL', 'HIGHEST', '/F'])
+        run(['schtasks', '/Run', '/TN', WIN_TASK], check=False)
+        where = f'Task Scheduler ("{WIN_TASK}", runs at startup as SYSTEM)'
+    else:
+        print('Running as a service is supported on Linux (systemd), macOS (launchd) and Windows.')
+        return 1
+    print(f'Capsight Capture now runs in the background and starts with the computer.\n  {where}\n  Captures are saved in {out}\n'
+          f'Open {CAPSIGHT_URL}#capture to record. Remove it with: {Path(sys.executable).name} {Path(__file__).name} --uninstall-service')
+    return 0
+
+
+def uninstall_service():
+    if not is_admin():
+        print('Removing the service needs admin rights: run this again with ' + ('an Administrator prompt.' if OS == 'Windows' else 'sudo.'))
+        return 1
+    if OS == 'Linux':
+        run(['systemctl', 'disable', '--now', SERVICE_NAME], check=False)
+        unit = Path('/etc/systemd/system') / f'{SERVICE_NAME}.service'
+        if unit.exists():
+            unit.unlink()
+        run(['systemctl', 'daemon-reload'], check=False)
+    elif OS == 'Darwin':
+        run(['launchctl', 'bootout', f'system/{MAC_LABEL}'], check=False)
+        plist = Path('/Library/LaunchDaemons') / f'{MAC_LABEL}.plist'
+        if plist.exists():
+            plist.unlink()
+    elif OS == 'Windows':
+        run(['schtasks', '/End', '/TN', WIN_TASK], check=False)
+        run(['schtasks', '/Delete', '/TN', WIN_TASK, '/F'], check=False)
+    print('Capsight Capture no longer starts with the computer.')
+    return 0
+
+
+def service_status():
+    if OS == 'Linux':
+        r = run(['systemctl', 'is-active', SERVICE_NAME], check=False); state = r.stdout.strip() or 'not installed'
+    elif OS == 'Darwin':
+        r = run(['launchctl', 'print', f'system/{MAC_LABEL}'], check=False); state = 'running' if 'state = running' in r.stdout else ('installed' if r.returncode == 0 else 'not installed')
+    elif OS == 'Windows':
+        r = run(['schtasks', '/Query', '/TN', WIN_TASK], check=False); state = 'installed' if r.returncode == 0 else 'not installed'
+    else:
+        state = 'unsupported'
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f'http://127.0.0.1:{DEFAULT_PORT}/api/ping', timeout=1.5) as f:
+            answering = json.loads(f.read()).get('version')
+    except Exception:
+        answering = None
+    print(f'Service: {state}\nHelper on 127.0.0.1:{DEFAULT_PORT}: ' + (f'answering (version {answering})' if answering else 'not answering'))
+    return 0
+
+
+def pid_file(out):
+    return Path(out) / '.capsight-capture.pid'
+
+
+def daemonize(args):
+    """Detach from the terminal and keep serving; output goes to a log next to the captures."""
+    out = Path(args.out); out.mkdir(parents=True, exist_ok=True); give_back(out)
+    log = out / 'capsight-capture.log'
+    argv = [a for a in sys.argv[1:] if a != '--daemon'] + ['--no-browser']
+    if OS == 'Windows':
+        exe = Path(sys.executable).with_name('pythonw.exe')
+        p = subprocess.Popen([str(exe if exe.exists() else sys.executable), str(Path(__file__).resolve())] + argv,
+                             creationflags=0x00000008 | 0x00000200, stdout=open(log, 'a'), stderr=subprocess.STDOUT, close_fds=True)
+        pid_file(out).write_text(str(p.pid))
+        print(f'Capsight Capture is running in the background (pid {p.pid}). Log: {log}\nStop it with: {Path(sys.executable).name} {Path(__file__).name} --stop')
+        return 0
+    if os.fork():
+        return 0
+    os.setsid()
+    if os.fork():
+        os._exit(0)
+    sys.stdout.flush(); sys.stderr.flush()
+    fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    os.dup2(fd, 1); os.dup2(fd, 2)
+    nul = os.open(os.devnull, os.O_RDONLY); os.dup2(nul, 0)
+    give_back(log)
+    pid_file(out).write_text(str(os.getpid())); give_back(pid_file(out))
+    args.no_browser = True
+    try:
+        return serve(args)
+    finally:
+        try:
+            pid_file(out).unlink()
+        except OSError:
+            pass
+
+
+def stop_daemon(out):
+    pf = pid_file(out)
+    if not pf.exists():
+        print('No background Capsight Capture found (no pid file in ' + str(out) + ').')
+        return 1
+    pid = int(pf.read_text().strip() or 0)
+    try:
+        if OS == 'Windows':
+            subprocess.run(['taskkill', '/PID', str(pid), '/F'], capture_output=True)
+        else:
+            import signal
+            os.kill(pid, signal.SIGTERM)
+        print(f'Stopped Capsight Capture (pid {pid}).')
+    except ProcessLookupError:
+        print('It had already stopped.')
+    try:
+        pf.unlink()
+    except OSError:
+        pass
+    return 0
+
+
+def install_deps():
+    """Offline: install scapy and psutil from the wheels that come with the helper; online only as a fallback."""
+    if WHEELS.is_dir() and any(WHEELS.glob('*.whl')):
+        r = subprocess.run([sys.executable, '-m', 'pip', 'install', '--no-index', '--find-links', str(WHEELS), 'scapy', 'psutil'])
+        if r.returncode == 0:
+            print('Installed scapy and psutil from the bundled wheels. No internet was used.')
+            return 0
+        print('pip could not install them (is pip missing?). Unpacking scapy next to the helper instead.')
+        done = unpack_wheels()
+        return 0 if any(x.startswith('scapy') for x in done) or (VENDOR / 'scapy').is_dir() else 1
+    print('No wheels/ folder next to the helper; installing from the internet instead.')
+    return subprocess.run([sys.executable, '-m', 'pip', 'install', 'scapy', 'psutil']).returncode
+
+
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description='Record network traffic from one interface into a .pcap file.')
@@ -799,11 +1074,29 @@ def main():
     ap.add_argument('-o', '--out', default=str(real_user()[0] / 'Captures'), help='folder to save captures in (default ~/Captures)')
     ap.add_argument('--port', type=int, default=0, help=f'port for the browser app (default {DEFAULT_PORT})')
     ap.add_argument('--no-browser', action='store_true', help="don't open Capsight in the browser automatically")
+    ap.add_argument('--daemon', action='store_true', help='detach and keep running in the background (log and pid file go to the save folder)')
+    ap.add_argument('--stop', action='store_true', help='stop a helper started with --daemon')
+    ap.add_argument('--install-service', action='store_true', help='start automatically with the computer (systemd, launchd or Task Scheduler)')
+    ap.add_argument('--uninstall-service', action='store_true', help='stop starting with the computer')
+    ap.add_argument('--service-status', action='store_true', help='show whether the background service is installed and answering')
+    ap.add_argument('--install-deps', action='store_true', help='install scapy and psutil from the bundled wheels (works offline)')
+    ap.add_argument('--service', action='store_true', help=argparse.SUPPRESS)
     ap.add_argument('--version', action='version', version=f'Capsight Capture {VERSION}')
     args = ap.parse_args()
     args.out = os.path.abspath(os.path.expanduser(args.out))
+    if args.install_deps:
+        return install_deps()
+    if args.uninstall_service:
+        return uninstall_service()
+    if args.service_status:
+        return service_status()
+    if args.stop:
+        return stop_daemon(args.out)
+    if args.install_service:
+        return install_service(args.out)
     if not SCAPY:
-        print('Capsight Capture needs scapy to read network traffic.\n\nInstall it with:\n  ' + Path(sys.executable).name + ' -m pip install scapy\n')
+        print('Capsight Capture needs scapy to read network traffic.\n\nInstall it with:\n  ' + Path(sys.executable).name + ' -m pip install scapy\n'
+              + ('or, without internet, from the wheels that came with the helper:\n  ' + Path(sys.executable).name + ' ' + Path(__file__).name + ' --install-deps\n' if WHEELS.is_dir() else ''))
         print('(' + SCAPY_ERR + ')')
         return 1
     if args.list:
@@ -812,6 +1105,8 @@ def main():
         return 0
     if args.cli or args.check or args.iface:
         return cli(args)
+    if args.daemon:
+        return daemonize(args)
     return serve(args)
 
 

@@ -123,7 +123,7 @@ function setCapture(cap) {
 }
 
 /* ---------- start page and back ---------- */
-const VIEWS = ['overview', 'threats', 'conversations', 'packets', 'artifacts', 'insights'];
+const VIEWS = ['overview', 'stats', 'threats', 'conversations', 'packets', 'artifacts', 'insights'];
 function showApp(on) {
   if (typeof capHideQuiet === 'function') capHideQuiet();
   $('#landing').classList.toggle('on', !on);
@@ -175,7 +175,7 @@ function render() {
   const v = S.view;
   if (!S.dirty[v]) return;
   S.dirty[v] = 0;
-  ({ overview: renderOverview, threats: renderThreats, conversations: renderConversations, packets: renderPackets, artifacts: renderArtifacts, insights: renderInsights })[v]();
+  ({ overview: renderOverview, stats: renderStats, threats: renderThreats, conversations: renderConversations, packets: renderPackets, artifacts: renderArtifacts, insights: renderInsights })[v]();
 }
 
 /* ---------- filtering ---------- */
@@ -378,7 +378,7 @@ function applyFilter() {
   renderChips();
   updateClearAll();
   drawStrip();
-  S.dirty = { overview: 1, conversations: 1, packets: 1, insights: 1, threats: S.dirty.threats ?? 1, artifacts: S.dirty.artifacts ?? 1 };
+  S.dirty = { overview: 1, stats: 1, conversations: 1, packets: 1, insights: 1, threats: S.dirty.threats ?? 1, artifacts: S.dirty.artifacts ?? 1 };
   if (S.sel >= 0 && idx && !idx.includes(S.sel)) S.sel = -1;
   render();
 }
@@ -761,6 +761,10 @@ function aiSignsHtml(d) {
     <ol class="aisigns">${d.signs.map((g, k) => `<li><div class="ais-h"><b>${esc(g.name)}</b>${g.strong ? '<span class="aistrong">strong sign</span>' : ''}<span class="sp"></span><button class="btn sm" data-ais="${d.id}:${k}">${SVGI(IC.filter, 13)}Show ${fmtNum(g.ev.length)} packet${g.ev.length > 1 ? 's' : ''}</button></div><p>${esc(g.detail)}</p></li>`).join('')}</ol>
     <p class="hint aino">No single sign proves an AI is at the keyboard: fast scripts share some of them. Strong signs are ones ordinary scanners rarely show; a verdict needs at least one.</p></div>`;
 }
+// an infection told tactic by tactic: what the malware did, the ATT&CK technique, and what that tactic means
+function chainHtml(d) {
+  return `<ol class="chain">${d.chain.map(c => `<li><span class="tag">${esc(c.tactic)}</span><div><b>${esc(c.text)}</b><span class="hint"><a href="${techUrl(c.tech)}" target="_blank" rel="noopener">${esc(c.tech)} ${esc(c.techName)}</a>. ${esc(TACTIC_HELP[c.k])}</span></div></li>`).join('')}</ol>`;
+}
 function drawDetections() {
   const cap = S.cap, D = cap.threats.filter(d => (!S.stage || d.stage === S.stage) && (!S.sevF || d.sev === S.sevF));
   $('#detcount').textContent = D.length + ' shown' + (S.stage ? ' · ' + STAGES.find(s => s.k === S.stage).name : '') + (S.sevF ? ' · ' + SEV_LABEL[S.sevF] : '');
@@ -769,7 +773,7 @@ function drawDetections() {
     <span class="stepn">${stepNo.get(d.id)}</span><div class="tline">${sevBadge(d.sev)}<h4>${esc(d.title)}</h4><span class="hint num">+${fmtRel(d.t0 - cap.t0, cap.dur)}${d.t1 > d.t0 + 0.5 ? ' to +' + fmtRel(d.t1 - cap.t0, cap.dur) : ''}, ${clock(d.t0).slice(0, 8)}</span></div>
     <div class="meta"><span class="flow">${esc(d.src)} ${roleTag(d.src)} ${SVGI(IC.arrow, 14)} ${esc(d.dst)}${d.dport ? ':' + d.dport : ''} ${roleTag(d.dst)}</span><span class="tag">${esc(STAGES.find(s => s.k === d.stage).name)}</span><a class="tag" href="${techUrl(d.tech)}" target="_blank" rel="noopener"><b style="font-weight:650">${esc(d.tech)}</b> ${esc(d.techName)} ${SVGI(IC.ext, 11)}</a></div>
     <p>${esc(d.summary)}</p>
-    ${d.signs ? aiSignsHtml(d) : `<dl>${d.details.map(([k, v]) => `<dt>${esc(k)}</dt><dd ${k === 'Password' && d.secret ? 'data-secret' : ''}>${esc(v)}</dd>`).join('')}</dl>`}
+    ${d.chain ? chainHtml(d) : ''}${d.signs ? aiSignsHtml(d) : d.chain ? '' : `<dl>${d.details.map(([k, v]) => `<dt>${esc(k)}</dt><dd ${k === 'Password' && d.secret ? 'data-secret' : ''}>${esc(v)}</dd>`).join('')}</dl>`}
     <div class="acts"><button class="btn sm" data-ev="${d.id}">${SVGI(IC.filter, 13)}Show ${fmtNum(d.ev.length)} packet${d.ev.length > 1 ? 's' : ''}</button>${d.stream !== undefined ? `<button class="btn sm" data-fs="${d.stream}">${SVGI(IC.stream, 13)}Follow stream</button>` : ''}${d.secret ? `<button class="btn sm ghost" data-rev="${d.id}">${SVGI(IC.eye, 13)}Reveal password</button>` : ''}</div>
   </div>`).join('') || '<div class="empty">No detections match these filters</div>';
   $('#dets').onclick = e => {

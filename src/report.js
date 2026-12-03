@@ -79,6 +79,8 @@ async function reportModel(opts = {}) {
   const floods = D.filter(d => d.type === 'httpflood');
   if (floods.length) actions.push('Rate-limit requests per client on ' + listText(uniqList(floods.map(d => d.dst))) + ', put it behind a CDN or web application firewall that drops cache-busting floods, and block ' + listText(uniqList(floods.map(d => d.src))) + '.');
   if (D.some(d => d.type === 'etherhiding')) actions.push('Block public blockchain RPC services on machines that have no reason to use them: malware reads its C2 address from them.');
+  const steal = D.filter(d => d.type === 'stealer');
+  if (steal.length) actions.push('Treat ' + listText(uniqList(steal.map(d => d.src))) + ' as fully exposed to an info-stealer: from a clean device, change every password saved in its browsers and apps, sign out all web sessions (stolen cookies bypass 2FA), revoke chat and API tokens, move any crypto funds to new wallets, then wipe and reinstall ' + (steal.length > 1 ? 'them' : 'it') + '. Block ' + listText(uniqList(steal.map(d => d.dst).filter(Boolean))) + '.');
   if (D.some(d => d.type === 'kerberoast')) actions.push('Change the passwords of the service accounts that were kerberoasted, and turn off RC4 for Kerberos.');
   if (D.some(d => d.type === 'webshell')) actions.push('Remove the web shell, close the upload path it came through, and check the web server for other new script files.');
   if (files.length) actions.push('Look up the SHA-256 of the ' + files.length + ' suspicious file' + (files.length > 1 ? 's' : '') + ' below in your threat-intel tools and remove them from the hosts that received them.');

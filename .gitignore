@@ -12,3 +12,6 @@ __pycache__/
 !samples/*.pcap
 !samples/worms/*.pcap
 !samples/malware/*.pcap
+!samples/stealers/*.pcap
+capture/wheels/
+capture/_vendor/

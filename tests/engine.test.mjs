@@ -171,10 +171,45 @@ test('Stealer: EtherHiding, public-IP check and the C2', async () => {
   assert.ok(cap.threats.find(x => x.type === 'c2conn').title.includes('panel-77.example.test'));
   assert.equal(roleOf(cap, '198.51.100.88'), 'C2 server');
   assert.equal(roleOf(cap, '10.60.0.42'), 'Compromised host');
+  const v = cap.threats.find(x => x.type === 'stealer');
+  assert.ok(v && !v.sure && v.title.startsWith('Likely info-stealer'), 'EtherHiding plus its C2 is a likely stealer');
+});
+
+const stl = async f => E.loadCapture(new Uint8Array(readFileSync(root + 'samples/stealers/' + f)), f);
+test('Stealer: Vidar/StealC check-in, decryption DLLs and the stolen zip', async () => {
+  const cap = await stl('stealer_http_vidar_style.pcap');
+  const by = t => cap.threats.filter(x => x.type === t);
+  assert.equal(by('stealercheckin').length, 1);
+  assert.equal(by('stealerdll')[0].count, 7);
+  const loot = by('stealerloot')[0];
+  assert.ok(loot && loot.sev === 'critical');
+  for (const n of ['Passwords.txt', 'Cookies/Google Chrome_Default.txt', 'Wallets/MetaMask/000003.log']) assert.ok(loot.details.find(d => d[0] === 'Stolen files')[1].includes(n), 'missing ' + n);
+  assert.equal(by('download').length, 0, 'the DLL downloads are folded into one detection');
+  const v = by('stealer')[0];
+  assert.ok(v.sure && v.stealer === 'StealC');
+  const ks = new Set(v.chain.map(c => c.k));
+  for (const k of ['cred', 'c2', 'exfil', 'disc']) assert.ok(ks.has(k), 'chain misses ' + k);
+  assert.ok(v.chain.some(c => c.tech === 'T1539'), 'cookie theft');
+  assert.equal(roleOf(cap, '198.51.100.140'), 'C2 server');
+  assert.equal(roleOf(cap, '10.60.0.31'), 'Compromised host');
+});
+test('Stealer: Agent Tesla over email and FTP, RedLine over WCF', async () => {
+  const mail = await stl('stealer_smtp_agenttesla.pcap');
+  const m = mail.threats.find(x => x.type === 'stealermail');
+  assert.ok(m && m.details.find(d => d[0] === 'Subject')[1] === 'PW_jsmith/DESKTOP-4FQ2K');
+  assert.ok(mail.threats.some(x => x.type === 'stealer' && x.sure));
+  const ftp = await stl('stealer_ftp_agenttesla.pcap');
+  assert.ok(ftp.threats.some(x => x.type === 'stealerftp' && x.title.includes('PW_jsmith-DESKTOP-4FQ2K')));
+  assert.ok(ftp.threats.some(x => x.type === 'stealer' && x.sure && x.chain.some(c => c.k === 'cred')));
+  const rl = await stl('stealer_redline_wcf.pcap');
+  const r = rl.threats.find(x => x.type === 'redline');
+  assert.ok(r && r.sev === 'critical' && r.stealer === 'RedLine Stealer');
+  assert.equal(roleOf(rl, '198.51.100.92'), 'C2 server');
+  assert.ok(rl.threats.some(x => x.type === 'stealer' && x.sure), 'a confirmed RedLine channel is an infection');
 });
 
 test('worm: the ordinary samples raise no worm detections', async () => {
-  const WT = new Set(['worm', 'eternalblue', 'doublepulsar', 'ms08067', 'dcomrpc', 'slammer', 'codered', 'nimda', 'iotbot', 'miraiscan', 'tftpexe', 'wormscan', 'killswitch', 'httpflood', 'xworm', 'rathb', 'etherhiding', 'c2conn', 'iplookup']);
+  const WT = new Set(['worm', 'eternalblue', 'doublepulsar', 'ms08067', 'dcomrpc', 'slammer', 'codered', 'nimda', 'iotbot', 'miraiscan', 'tftpexe', 'wormscan', 'killswitch', 'httpflood', 'xworm', 'rathb', 'etherhiding', 'c2conn', 'iplookup', 'stealer', 'stealercheckin', 'stealerloot', 'stealerdll', 'stealermail', 'stealerftp', 'stealerweb', 'redline']);
   for (const f of ['attack_scenario.pcap', 'artex_ai_attack.pcap']) {
     const cap = await E.loadCapture(new Uint8Array(readFileSync(root + 'samples/' + f)), f);
     assert.ok(!cap.threats.some(d => WT.has(d.type)), f);
